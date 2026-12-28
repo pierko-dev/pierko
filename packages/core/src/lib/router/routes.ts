@@ -1,55 +1,114 @@
-import { Hono } from 'hono';
+import { type Context as HonoContext, Hono } from 'hono';
 
-import { actionRegistry, ActionSignature, PierkoResolver, resolverRegistry } from '../resolver/index.ts';
+import { getActionStatusCode, hydrateAction, isContentlessStatusCode } from '../action/index.ts';
+import { BadRequestError } from '../errors.ts';
+import { resolveConnectionResponse } from '../relay/connection.ts';
+import type { DiscoveredAction, ResolvedRestFieldBinding } from '../resolver/index.ts';
+import { runGuards } from '../traits/guards.ts';
 
-import { NormalizedRouterOptions } from './index.ts';
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const loadGraphqlDecorators = async (options: NormalizedRouterOptions['graphql']) => {
-  if (!options.enabled) {
-    return;
+// Use req.text() rather than req.json() so empty/whitespace bodies return `undefined`
+// (allowing defaults and VALIDATION_ERROR) instead of throwing SyntaxError / INVALID_JSON.
+const parseJsonBody = async (context: HonoContext) => {
+  const text = await context.req.text();
+
+  if (text.trim() === '') {
+    return undefined;
   }
 
-  const { Mutation, Query } = await import('type-graphql');
-
-  return {
-    mutation: Mutation,
-    query: Query,
-  };
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (cause) {
+    throw new BadRequestError('Invalid JSON request body.', { code: 'INVALID_JSON', cause });
+  }
 };
 
-export const createRoutes = async ({ graphql }: NormalizedRouterOptions, Resolver: PierkoResolver) => {
-  const resolver = resolverRegistry.get(Resolver.entityName);
-  const actions = actionRegistry.getActions(Resolver.name);
+const extractBindingValue = (
+  context: HonoContext,
+  { property, source, wireName }: ResolvedRestFieldBinding,
+  parsedBody: unknown,
+  bodyRecord: Record<string, unknown> | undefined,
+) => {
+  switch (source) {
+    case 'path':
+      return context.req.param(wireName);
+    case 'header':
+      return context.req.header(wireName);
+    case 'query': {
+      if (Array.isArray(property.type())) {
+        const values = context.req.queries(wireName);
+        return values && values.length > 0 ? values : undefined;
+      }
 
-  if (!actions) {
-    return;
+      return context.req.query(wireName);
+    }
+    case 'body':
+      return bodyRecord?.[wireName];
+    case 'full-body':
+      return parsedBody;
+  }
+};
+
+const extractRestInput = async (context: HonoContext, bindings: ReadonlyArray<ResolvedRestFieldBinding>) => {
+  const needsBody = bindings.some(({ source }) => source === 'body' || source === 'full-body');
+  const parsedBody = needsBody ? await parseJsonBody(context) : undefined;
+  const bodyRecord = isRecord(parsedBody) ? parsedBody : undefined;
+
+  return Object.fromEntries(
+    bindings.map((binding) => [binding.field, extractBindingValue(context, binding, parsedBody, bodyRecord)]),
+  );
+};
+
+export const createRestRoutes = (actions: ReadonlyArray<DiscoveredAction>) => {
+  const restActions = actions.filter(({ transports }) => transports.includes('rest'));
+
+  if (restActions.length === 0) {
+    return undefined;
   }
 
   const resolverRoute = new Hono();
 
-  const Decorators = await loadGraphqlDecorators(graphql);
-
-  for (const [
+  for (const {
+    ActionClass,
+    defaultStatusCode,
+    guards,
+    method,
     name,
-    { defaultValue, deprecationReason, method, nullable, operation, path, returnType, schemaName },
-  ] of actions) {
-    if (graphql.enabled && Decorators) {
-      const gqlOptions = { deprecationReason, nullable, defaultValue, name: schemaName };
-      const descriptor = Object.getOwnPropertyDescriptor(Resolver.prototype, name);
-
-      if (descriptor) {
-        Decorators[operation](returnType, gqlOptions)(Resolver.prototype, name, descriptor);
-        // TODO: map parameters to GQL args - call @Arg()
-      }
-    }
-
+    path,
+    resolverName,
+    responseHeaders,
+    restBindings,
+  } of restActions) {
     resolverRoute.on(method, path, async (context) => {
-      const action = resolver.getAction<ActionSignature>(name);
+      const rawInput = await extractRestInput(context, restBindings);
+      const instance = hydrateAction(ActionClass, rawInput);
 
-      // TODO: transform context to match the action signature
-      const response = await action({ args: [], raw: context });
+      if (guards.length > 0) {
+        await runGuards(guards, {
+          transport: 'rest',
+          actionName: name,
+          resolverName,
+          action: instance,
+          request: context.req.raw,
+        });
+      }
 
-      return context.json(response);
+      const result = await instance.handle();
+      const statusCode = getActionStatusCode(instance, defaultStatusCode);
+
+      for (const [headerName, headerValue] of Object.entries(responseHeaders)) {
+        context.header(headerName, headerValue);
+      }
+
+      if (isContentlessStatusCode(statusCode)) {
+        return context.body(null, statusCode);
+      }
+
+      const payload = await resolveConnectionResponse(result);
+
+      return context.json(payload, statusCode);
     });
   }
 
