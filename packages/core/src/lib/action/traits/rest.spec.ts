@@ -1,0 +1,56 @@
+import 'reflect-metadata';
+import { describe, expect, it } from 'vitest';
+
+import { Entity } from '../../entity/index.ts';
+import { Resolver } from '../../resolver/index.ts';
+import { Action } from '../action.ts';
+import { getActionMetadata } from '../metadata.ts';
+
+import { WithBody, WithFullBody, WithHeaders, WithPathParams, WithQuery } from './rest.ts';
+
+describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, WithBody, WithFullBody)', () => {
+  it('binds field lists and explicit rename mappings with kebab-case header defaults and preserved explicit casing', () => {
+    class RestBoundAction extends Action(
+      WithPathParams('id'),
+      WithPathParams({ organizationId: 'orgId' }),
+      WithQuery('dryRun', 'expand'),
+      WithQuery({ pageSize: 'page_size' }),
+      WithHeaders('idempotencyKey'),
+      WithHeaders({ apiKey: 'X-API-Key' }),
+      WithBody('name'),
+      WithBody({ displayName: 'display_name' }),
+    ) {
+      handle() {
+        // noop
+      }
+    }
+
+    expect(getActionMetadata(RestBoundAction).rest).toEqual({
+      path: { id: 'id', organizationId: 'orgId' },
+      query: { dryRun: 'dryRun', expand: 'expand', pageSize: 'page_size' },
+      headers: { idempotencyKey: 'idempotency-key', apiKey: 'X-API-Key' },
+      body: { name: 'name', displayName: 'display_name' },
+    });
+  });
+
+  it('binds a single field to the full JSON body via WithFullBody', () => {
+    class FullBodyAction extends Action(WithFullBody('payload')) {
+      handle() {
+        // noop
+      }
+    }
+
+    expect(getActionMetadata(FullBodyAction).rest.fullBody).toBe('payload');
+  });
+
+  it('is restricted to Action targets at compile time', () => {
+    // @ts-expect-error WithQuery is Action-only
+    const _badResolver = () => Resolver(WithQuery('search'));
+
+    // @ts-expect-error WithHeaders is Action-only
+    const _badEntity = () => Entity(WithHeaders('authorization'));
+
+    expect(typeof _badResolver).toBe('function');
+    expect(typeof _badEntity).toBe('function');
+  });
+});
