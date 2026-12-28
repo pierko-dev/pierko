@@ -6,7 +6,6 @@
     "tsBuildInfoFile": "dist/tsconfig.lib.tsbuildinfo",
     "emitDeclarationOnly": false,
     "forceConsistentCasingInFileNames": true,
-    "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "types": ["node"]
   },
@@ -24,6 +23,8 @@
     "src/**/*.test.js",
     "src/**/*.spec.js",
     "src/**/*.test.jsx",
-    "src/**/*.spec.jsx"
+    "src/**/*.spec.jsx",
+    "src/lib/resolver/action-old.ts",
+    "src/lib/resolver/action-registry.ts"
   ]
 }
