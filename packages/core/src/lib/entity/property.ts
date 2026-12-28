@@ -1,18 +1,38 @@
-import { Field, FieldOptions } from 'type-graphql';
+import type { GraphQLScalarType } from 'graphql';
+import { type ClassType, Field, type FieldOptions, Float, ID, Int } from 'type-graphql';
 import {
   Column,
-  ColumnOptions,
+  type ColumnOptions,
   JoinColumn,
   JoinTable,
-  ManyToOne,
   ManyToMany,
+  ManyToOne,
   OneToMany,
   OneToOne,
-  RelationOptions,
+  type RelationOptions,
 } from 'typeorm';
+
+import { isPierkoObject, type PierkoObject } from '../object/object.ts';
+import type { AbstractClassType } from '../types.ts';
+import { getPrototypeChain } from '../utils/index.ts';
+
+import { type InferredColumnKind, recordInferredColumn } from './column-types.ts';
+import { type BaseEntity, isPierkoEntity } from './entity.ts';
+
+export type PropertyScalarType = typeof String | typeof Number | typeof Boolean | typeof Date | GraphQLScalarType;
+export type PropertyEnumType = Record<string, string | number>;
+export type PropertySingleType =
+  | PropertyScalarType
+  | PropertyEnumType
+  | AbstractClassType<PierkoObject>
+  | AbstractClassType<BaseEntity>
+  | ClassType;
+export type PropertyType = PropertySingleType | [PropertySingleType];
+export type PropertyTypeFactory = () => PropertyType;
 
 export type PropertyOptions = {
   nullable?: boolean;
+  defaultValue?: unknown;
   field?: Omit<FieldOptions, 'nullable'>;
 } & (
   | { column?: Omit<ColumnOptions, 'nullable'>; relation?: never }
@@ -21,9 +41,50 @@ export type PropertyOptions = {
       relation: {
         type?: 'many-to-one' | 'one-to-many' | 'many-to-many' | 'one-to-one';
         options?: RelationOptions;
-      } & ({ inverseSide: string | ((object: any) => any); main?: never } | { inverseSide: never; main: true });
+      } & (
+        | {
+            // oxlint-disable-next-line typescript/no-explicit-any
+            inverseSide: string | ((object: any) => any);
+            main?: never;
+          }
+        | { inverseSide?: never; main: true }
+      );
     }
 );
+
+export type PropertyMetadata = {
+  name: string;
+  type: PropertyTypeFactory;
+  nullable: boolean;
+  defaultValue?: unknown;
+  options: PropertyOptions;
+};
+
+const propertyRegistry = new WeakMap<object, Map<string, PropertyMetadata>>();
+
+const recordPropertyMetadata = (targetConstructor: object, metadata: PropertyMetadata) => {
+  const existing = propertyRegistry.get(targetConstructor);
+
+  if (existing) {
+    existing.set(metadata.name, metadata);
+  } else {
+    propertyRegistry.set(targetConstructor, new Map([[metadata.name, metadata]]));
+  }
+};
+
+/**
+ * Returns all `@Property`-decorated fields declared on `Class` and its ancestors,
+ * with derived declarations overriding ancestor declarations of the same name.
+ */
+export const getProperties = (Class: AbstractClassType) => [
+  ...new Map(
+    getPrototypeChain(Class)
+      .reverse()
+      .flatMap((current) => [...(propertyRegistry.get(current) ?? [])]),
+  ).values(),
+];
+
+export const getPropertyNames = (Class: AbstractClassType) => getProperties(Class).map(({ name }) => name);
 
 const getRelationType = (isArray: boolean, main: boolean) => {
   if (isArray) {
@@ -41,48 +102,123 @@ const getRelationType = (isArray: boolean, main: boolean) => {
   return 'many-to-one';
 };
 
-// oxlint-disable-next-line typescript/no-explicit-any
-export function Property(propertyType: () => any, options: PropertyOptions = { nullable: false }) {
-  return (target: object, propertyKey: string | symbol) => {
-    const { column, field, nullable, relation } = options;
+const SCALAR_COLUMN_TYPES = new Map<unknown, ColumnOptions['type']>([
+  [String, String],
+  [Number, Number],
+  [Boolean, Boolean],
+  [Date, Date],
+  [Int, 'int'],
+  [Float, 'float'],
+  [ID, 'varchar'],
+]);
 
-    Field(propertyType, { nullable, ...field })(target, propertyKey);
+const inferColumnOptions = (type: PropertyTypeFactory): { options: Partial<ColumnOptions>; kind?: InferredColumnKind } => {
+  const resolved = type();
+  const resolvedType = SCALAR_COLUMN_TYPES.get(Array.isArray(resolved) ? resolved[0] : resolved);
+
+  if (resolvedType === undefined) {
+    return {
+      options: { type: 'simple-json' },
+      kind: { kind: 'json' },
+    };
+  }
+
+  if (Array.isArray(resolved)) {
+    return {
+      options: { type: resolvedType, array: true },
+      kind: { kind: 'primitive-array', elementType: resolvedType },
+    };
+  }
+
+  return {
+    options: { type: resolvedType },
+    ...(resolvedType === Date ? { kind: { kind: 'date' } } : {}),
+  };
+};
+
+export function Property(type: PropertyTypeFactory, options: PropertyOptions = { nullable: false }) {
+  return (target: object, name: string | symbol) => {
+    if (typeof name !== 'string') {
+      throw new Error(`@Property only supports string property keys, got ${String(name)}.`);
+    }
+
+    const { column, defaultValue, field, nullable = false, relation } = options;
+
+    recordPropertyMetadata(target.constructor, { name, type, nullable, defaultValue, options });
+
+    const isEntity = isPierkoEntity(target.constructor);
+    const isObject = isPierkoObject(target.constructor);
+
+    // Actions bind flat fields dynamically per transport (REST binding / GraphQL @Arg),
+    // whereas Entities and PierkoObjects expose fields directly as GraphQL ObjectType fields.
+    if (isEntity || isObject) {
+      Field(type, { nullable, ...(defaultValue !== undefined ? { defaultValue } : {}), ...field })(target, name);
+    }
+
+    // Only Entities map properties to TypeORM database columns and relations.
+    if (!isEntity) {
+      return;
+    }
 
     if ('relation' in options && relation) {
       const { type: explicitType, inverseSide, main = false, options: relationOptions = {} } = relation;
 
-      const resolvedType = propertyType();
-      const isArray = Array.isArray(resolvedType);
+      const resolveTarget = () => {
+        const resolved = type();
+        const resolvedTarget = Array.isArray(resolved) ? resolved[0] : resolved;
 
-      const targetEntity = isArray ? () => resolvedType[0] : propertyType;
+        if (typeof resolvedTarget !== 'function') {
+          throw new Error(`@Property relation "${name}" must target an Entity class.`);
+        }
+
+        return resolvedTarget;
+      };
+
+      const relationType =
+        explicitType ??
+        (() => {
+          const resolved = type();
+          const isArray = Array.isArray(resolved);
+          const resolvedTarget = isArray ? resolved[0] : resolved;
+
+          if (typeof resolvedTarget !== 'function') {
+            throw new Error(`@Property relation "${name}" must target an Entity class.`);
+          }
+
+          return getRelationType(isArray, main);
+        })();
+
+      const targetEntity = resolveTarget;
       const mergedOptions = { nullable, ...relationOptions };
 
-      const type = explicitType ?? getRelationType(isArray, main);
-
-      switch (type) {
+      switch (relationType) {
         case 'many-to-one':
-          ManyToOne(targetEntity, inverseSide, mergedOptions)(target, propertyKey);
+          ManyToOne(targetEntity, inverseSide, mergedOptions)(target, name);
 
-          JoinColumn()(target, propertyKey);
+          JoinColumn()(target, name);
 
           break;
         case 'one-to-many':
-          OneToMany(targetEntity, inverseSide, mergedOptions)(target, propertyKey);
+          if (!inverseSide) {
+            throw new Error(`@Property one-to-many relation "${name}" requires an inverseSide.`);
+          }
+
+          OneToMany(targetEntity, inverseSide, mergedOptions)(target, name);
 
           break;
         case 'many-to-many':
-          ManyToMany(targetEntity, inverseSide, mergedOptions)(target, propertyKey);
+          ManyToMany(targetEntity, inverseSide, mergedOptions)(target, name);
 
           if (main) {
-            JoinTable()(target, propertyKey);
+            JoinTable()(target, name);
           }
 
           break;
         case 'one-to-one':
-          OneToOne(targetEntity, inverseSide, mergedOptions)(target, propertyKey);
+          OneToOne(targetEntity, inverseSide, mergedOptions)(target, name);
 
           if (main) {
-            JoinColumn()(target, propertyKey);
+            JoinColumn()(target, name);
           }
 
           break;
@@ -91,6 +227,15 @@ export function Property(propertyType: () => any, options: PropertyOptions = { n
       return;
     }
 
-    Column({ nullable, ...column })(target, propertyKey);
+    const hasExplicitColumnType = column?.type !== undefined || column?.array !== undefined;
+    const { options: inferredOptions, kind } = hasExplicitColumnType
+      ? { options: {}, kind: undefined }
+      : inferColumnOptions(type);
+
+    if (kind) {
+      recordInferredColumn(target.constructor, name, kind);
+    }
+
+    Column({ ...inferredOptions, nullable, ...column })(target, name);
   };
 }

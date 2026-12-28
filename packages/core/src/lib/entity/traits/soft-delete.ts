@@ -1,22 +1,19 @@
-import { ClassType } from 'type-graphql';
 import { DeleteDateColumn } from 'typeorm';
 
-import { BaseEntity, PierkoEntityTrait } from '../entity.ts';
+import { recordInferredColumn } from '../column-types.ts';
+import { type BaseEntity, createEntityTrait } from '../entity.ts';
 
-export const WithSoftDelete: PierkoEntityTrait<{ deletedAt: Date; delete: () => Promise<unknown> }> = <
-  Base extends ClassType<BaseEntity>,
->(
-  BaseClass: Base,
-) => {
+export const WithSoftDelete = createEntityTrait((BaseClass) => {
   class SoftDeleteTrait extends BaseClass {
-    @DeleteDateColumn({ type: 'timestamptz' })
+    @DeleteDateColumn()
     deletedAt!: Date;
 
-    delete() {
+    delete<T extends BaseEntity>(this: T) {
       return this.softRemove();
     }
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
-  return SoftDeleteTrait as any;
-};
+  recordInferredColumn(SoftDeleteTrait, 'deletedAt', { kind: 'date' });
+
+  return SoftDeleteTrait;
+});

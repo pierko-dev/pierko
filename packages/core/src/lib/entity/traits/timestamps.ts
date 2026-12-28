@@ -1,19 +1,22 @@
-import { ClassType } from 'type-graphql';
+import { Field } from 'type-graphql';
 import { CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
-import { BaseEntity, PierkoEntityTrait } from '../entity.ts';
+import { recordInferredColumn } from '../column-types.ts';
+import { createEntityTrait } from '../entity.ts';
 
-export const WithTimestamps: PierkoEntityTrait<{ createdAt: Date; updatedAt: Date }> = <Base extends ClassType<BaseEntity>>(
-  BaseClass: Base,
-) => {
+export const WithTimestamps = createEntityTrait((BaseClass) => {
   class TimestampsTrait extends BaseClass {
-    @CreateDateColumn({ type: 'timestamptz' })
+    @Field(() => Date, { nullable: true })
+    @CreateDateColumn()
     createdAt!: Date;
 
-    @UpdateDateColumn({ type: 'timestamptz' })
+    @Field(() => Date, { nullable: true })
+    @UpdateDateColumn()
     updatedAt!: Date;
   }
 
-  // oxlint-disable-next-line typescript/no-explicit-any
-  return TimestampsTrait as any;
-};
+  recordInferredColumn(TimestampsTrait, 'createdAt', { kind: 'date' });
+  recordInferredColumn(TimestampsTrait, 'updatedAt', { kind: 'date' });
+
+  return TimestampsTrait;
+});
