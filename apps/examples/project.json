@@ -1,0 +1,157 @@
+{
+  "name": "examples",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/examples/src",
+  "projectType": "application",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "platform": "node",
+        "outputPath": "apps/examples/dist",
+        "format": ["esm"],
+        "bundle": false,
+        "main": "apps/examples/src/basic/main.ts",
+        "tsConfig": "apps/examples/tsconfig.app.json",
+        "assets": [
+          {
+            "input": "apps/examples/src/sqlite/data",
+            "glob": "**/*.sqlite",
+            "output": "sqlite/data"
+          }
+        ],
+        "esbuildOptions": {
+          "sourcemap": true,
+          "outExtension": {
+            ".js": ".js"
+          }
+        }
+      },
+      "configurations": {
+        "development": {},
+        "production": {
+          "esbuildOptions": {
+            "sourcemap": false,
+            "outExtension": {
+              ".js": ".js"
+            }
+          }
+        }
+      }
+    },
+    "prune-lockfile": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "executor": "@nx/js:prune-lockfile",
+      "outputs": ["{workspaceRoot}/apps/examples/dist/package.json", "{workspaceRoot}/apps/examples/dist/yarn.lock"],
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "copy-workspace-modules": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "executor": "@nx/js:copy-workspace-modules",
+      "outputs": ["{workspaceRoot}/apps/examples/dist/workspace_modules"],
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "prune": {
+      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
+      "executor": "nx:noop"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@nx/js:node",
+      "defaultConfiguration": "development",
+      "dependsOn": ["build"],
+      "options": {
+        "buildTarget": "examples:build",
+        "runBuildTargetDependencies": false
+      },
+      "configurations": {
+        "development": {
+          "buildTarget": "examples:build:development"
+        },
+        "production": {
+          "buildTarget": "examples:build:production"
+        }
+      }
+    },
+    "basic": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/basic/main.js"
+      }
+    },
+    "explicit-imports": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/explicit-imports/main.js"
+      }
+    },
+    "transports-and-rest": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/transports-and-rest/main.js"
+      }
+    },
+    "guards-and-errors": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/guards-and-errors/main.js"
+      }
+    },
+    "relay-pagination": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/relay-pagination/main.js"
+      }
+    },
+    "sqlite": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/sqlite/main.js"
+      }
+    },
+    "seed-sqlite": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/sqlite/seed.js"
+      }
+    },
+    "postgres": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/postgres/main.js"
+      }
+    },
+    "mysql": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --enable-source-maps apps/examples/dist/mysql/main.js"
+      }
+    }
+  }
+}
