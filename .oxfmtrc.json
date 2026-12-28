@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["./dist", "./coverage", "./.nx/cache", "./.nx/workspace-data"],
+  "ignorePatterns": ["./dist", "./coverage", "./.nx/cache", "./.nx/workspace-data", "./apps/docs/.react-router", "./apps/docs/build"],
   "singleQuote": true,
   "tabWidth": 2,
   "printWidth": 125,

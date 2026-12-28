@@ -4,6 +4,8 @@
 dist
 tmp
 out-tsc
+.react-router
+apps/docs/build
 
 # dependencies
 node_modules
@@ -43,6 +45,8 @@ Thumbs.db
 .nx/migrate-runs
 .claude/worktrees
 .claude/settings.local.json
+*.local.md
+/skills/system/
 
 vitest.config.*.timestamp*
 
