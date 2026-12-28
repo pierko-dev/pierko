@@ -1,0 +1,17 @@
+{
+  "name": "@pierko/examples",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "mysql2": "^3.27.0",
+    "pg": "^8.23.1",
+    "pierko": "workspace:*",
+    "type-graphql": "2.0.0-rc.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/pg": "^8"
+  }
+}
