@@ -1,6 +1,6 @@
 const PIERKO_OBJECT = Symbol('pierko:object');
 
-export abstract class PierkoObject {
+export class PierkoObject {
   static readonly [PIERKO_OBJECT] = true;
 
   declare readonly [PIERKO_OBJECT]: true;
