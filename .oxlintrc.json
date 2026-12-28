@@ -8,7 +8,7 @@
     "builtin": true,
     "es2022": true
   },
-  "ignorePatterns": ["**/dist", "**/out-tsc", ".nx"],
+  "ignorePatterns": ["**/dist", "**/out-tsc", "**/.react-router", "apps/docs/build", ".nx"],
   "rules": {},
   "overrides": [
     {

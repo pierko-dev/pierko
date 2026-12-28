@@ -5,8 +5,8 @@ export default defineConfig({
     projects: [
       '**/vite.config.{mjs,js,ts,mts}',
       '**/vitest.config.{mjs,js,ts,mts}',
+      '!apps/docs/vite.config.{mjs,js,ts,mts}',
       '!vitest.config.{mjs,js,ts,mts}',
-      '!vite.config.{mjs,js,ts,mts}',
     ],
   },
 });
