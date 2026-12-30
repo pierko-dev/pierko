@@ -1,13 +1,12 @@
 import 'reflect-metadata';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { Entity } from '../entity/entity.ts';
-import { WithTimestamps } from '../entity/traits/timestamps.ts';
+import { Entity, WithTimestamps } from '../entity/index.ts';
 import { PierkoObject } from '../object/index.ts';
 import type { PierkoResolverTrait } from '../resolver/resolver.ts';
 
-import { Action, BaseAction, getActionStatusCode, isPierkoAction } from './action.ts';
-import { getActionMetadata, type RestBinding } from './metadata.ts';
+import { Action, BaseAction, isPierkoAction } from './action.ts';
+import { getActionMetadata } from './metadata.ts';
 import {
   WithBody,
   WithDefaultValue,
@@ -23,6 +22,7 @@ import {
   WithSchemaName,
   WithStatusCode,
 } from './traits/index.ts';
+import { getActionStatusCode } from './traits/status-code.ts';
 
 class User extends Entity(WithTimestamps) {
   name!: string;
@@ -58,11 +58,10 @@ describe('Action factory', () => {
     expect(getActionStatusCode(action)).toBe(204);
 
     const metadata = getActionMetadata(PingAction);
-    expect(metadata.statusCode).toBe(204);
-    expect(metadata.hasExplicitStatusCode).toBe(false);
+    expect(metadata.statusCode).toBeUndefined();
     expect(metadata.returnType).toBeUndefined();
-    expect(metadata.nullable).toBe(false);
-    expect(metadata.pathParams).toEqual([]);
+    expect(metadata.nullable).toBeUndefined();
+    expect(metadata.path).toBeUndefined();
   });
 
   it('allows overriding 204 default on void actions and supports defaultStatusCode fallback in getActionStatusCode', () => {
@@ -84,7 +83,6 @@ describe('Action factory', () => {
     expect(metadata.method).toBe('POST');
     expect(metadata.path).toBe('/jobs/sync');
     expect(metadata.statusCode).toBe(202);
-    expect(metadata.hasExplicitStatusCode).toBe(true);
     expect(getActionStatusCode(new TriggerJobAction(), 200)).toBe(202);
   });
 
@@ -137,11 +135,8 @@ describe('Action factory', () => {
     expect(getActionMetadata(GetUserAction)).toMatchObject({
       method: 'GET',
       path: '/:id',
-      pathParams: ['id'],
-      statusCode: 200,
-      hasExplicitStatusCode: false,
-      nullable: false,
     });
+    expect(getActionStatusCode(getUser)).toBe(200);
     expect(getActionMetadata(GetUserAction).returnType?.()).toBe(User);
     expect(getActionMetadata(ListUsersAction).returnType?.()).toEqual([User]);
     expect(getActionMetadata(HealthCheckAction).path).toBe('/health');
@@ -197,7 +192,7 @@ describe('Action factory', () => {
   });
 
   it('throws if setStatusCode(204) is called at runtime on a Returning action', async () => {
-    class BadRuntimeStatusAction extends Action.Returning(() => User) {
+    class BadRuntimeStatusAction extends Action.Returning(() => User, WithStatusCode()) {
       async handle() {
         this.setStatusCode(204);
         return makeUser('1', 'Pat');
@@ -224,20 +219,18 @@ describe('Action factory', () => {
 
     expect(getActionMetadata(ActionA)).toMatchObject({
       method: 'POST',
-      statusCode: 204,
       rest: { headers: { authorization: 'authorization' } },
     });
     expect(getActionMetadata(ActionB)).toMatchObject({
       method: 'DELETE',
       path: '/:id',
-      statusCode: 204,
-      rest: { headers: {} },
     });
+    expect(getActionMetadata(ActionB).rest).toBeUndefined();
 
     const baseMetadata = getActionMetadata(BaseAction);
     expect(baseMetadata.method).toBeUndefined();
     expect(baseMetadata.path).toBeUndefined();
-    expect(baseMetadata.statusCode).toBe(204);
+    expect(baseMetadata.statusCode).toBeUndefined();
   });
 
   it('composes route, operation, schema, and REST binding traits', () => {
@@ -271,15 +264,13 @@ describe('Action factory', () => {
     expect(metadata).toMatchObject({
       method: 'POST',
       path: '/:orgId/orders',
-      pathParams: ['orgId'],
       operation: 'mutation',
       statusCode: 201,
-      hasExplicitStatusCode: true,
       schemaName: 'createOrgOrder',
       deprecationReason: 'Use createOrderV2 instead',
       defaultValue: null,
       rest: {
-        path: { organizationId: 'orgId' },
+        pathParams: { organizationId: 'orgId' },
         query: { dryRun: 'dryRun', expand: 'expand' },
         headers: {
           idempotencyKey: 'idempotency-key',
@@ -292,7 +283,7 @@ describe('Action factory', () => {
 });
 
 describe('Action compile-time type safety', () => {
-  it('enforces return classes, handle return types, trait targets, and RestBinding keys at compile time', () => {
+  it('enforces return classes, handle return types, and trait targets at compile time', () => {
     // 1. Non-PierkoObject / non-Entity classes are rejected in Action.Returning
     // @ts-expect-error String is not typeof PierkoObject | typeof BaseEntity
     Action.Returning(() => String);
@@ -338,29 +329,6 @@ describe('Action compile-time type safety', () => {
       }
     }
 
-    // 7. RestBinding rejects unknown keys and method names
-    class TypedRestAction extends Action(WithMethod('POST')) {
-      name!: string;
-
-      handle() {
-        // noop
-      }
-    }
-
-    const validRest: RestBinding<TypedRestAction> = { name: 'body' };
-    // @ts-expect-error unknown field typo is rejected
-    const invalidRestTypo: RestBinding<TypedRestAction> = { nmae: 'body' };
-    // @ts-expect-error method name 'handle' is excluded from RestBinding keys
-    const invalidRestMethod: RestBinding<TypedRestAction> = { handle: 'body' };
-
-    expect([
-      BadUserReturn,
-      BadEmptyObjectReturn,
-      BadNullReturn,
-      BadVoidReturn,
-      validRest,
-      invalidRestTypo,
-      invalidRestMethod,
-    ]).toBeDefined();
+    expect([BadUserReturn, BadEmptyObjectReturn, BadNullReturn, BadVoidReturn]).toBeDefined();
   });
 });

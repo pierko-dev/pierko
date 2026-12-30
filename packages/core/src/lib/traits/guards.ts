@@ -49,7 +49,10 @@ export type PierkoGuardsTrait = PierkoSharedTrait;
 export const WithGuards = (...guards: ReadonlyArray<PierkoGuard>): PierkoGuardsTrait => {
   const snapshot = [...guards];
 
-  return createActionResolverTrait({ guards: snapshot }, (ResolverSubclass) => {
-    resolverGuardsRegistry.set(ResolverSubclass, snapshot);
-  });
+  return createActionResolverTrait(
+    ({ guards }) => ({ guards: [...(guards ?? []), ...snapshot] }),
+    (ResolverSubclass) => {
+      resolverGuardsRegistry.set(ResolverSubclass, snapshot);
+    },
+  );
 };

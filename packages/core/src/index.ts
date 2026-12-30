@@ -5,16 +5,25 @@ export {
   BaseAction,
   createActionTrait,
   getActionMetadata,
+  registerActionValidator,
   validateAction,
   type ActionConstructor,
   type ActionMetadataConfig,
+  type ActionMetadataPatch,
+  type ActionValidator,
+  type BackwardConnectionArgsProps,
+  type ConnectionActionHelpers,
+  type ConnectionPaginationDirection,
+  type ConnectionPaginationInputOption,
   type FieldValidationError,
+  type ForwardConnectionArgsProps,
+  type FullConnectionArgsProps,
   type PierkoAction,
   type PierkoActionTrait,
   type ResolvedActionMetadata,
-  type RestBinding,
-  type RestFieldBinding,
+  type StatusCodeActionHelpers,
   type ValidateActionOptions,
+  type WithGraphQLInputOptions,
 } from './lib/action/index.ts';
 export * from './lib/action/traits/index.ts';
 export type {
@@ -26,8 +35,12 @@ export { db, type PierkoDatabaseOptions, type PierkoDb } from './lib/database.ts
 export {
   BaseEntity,
   createEntityTrait,
+  createSystemEntityTrait,
   Entity,
   Property,
+  type EntityConstructor,
+  type FieldSelectionOptions,
+  type FieldSource,
   type PierkoArrayColumnStrategy,
   type PierkoDefaultColumnTypes,
   type PierkoEntity,
@@ -36,12 +49,15 @@ export {
 } from './lib/entity/index.ts';
 export * from './lib/entity/traits/index.ts';
 export * from './lib/errors.ts';
+export { PierkoInput, type PierkoInputClass } from './lib/input/index.ts';
 export { createPierkoApp, pierko, type PierkoInstance, type PierkoOptions } from './lib/main.ts';
 export { PierkoObject, type PierkoObjectClass } from './lib/object/index.ts';
 export * from './lib/relay/index.ts';
 export { BaseResolver, Resolver, type PierkoResolver } from './lib/resolver/index.ts';
 export * from './lib/traits/index.ts';
 export type {
+  PierkoGraphQlArgsStyle,
+  PierkoGraphQlInputStyle,
   PierkoGraphQlOptions,
   PierkoRestErrorHandler,
   PierkoRestOptions,

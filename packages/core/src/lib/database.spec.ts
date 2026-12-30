@@ -46,6 +46,7 @@ vi.mock('./utils/index.ts', async (importOriginal) => {
 
 import { db, initializeDatabase } from './database.ts';
 import { Entity, Property, WithTimestamps, WithTotalCount } from './entity/index.ts';
+import { resolveEntityTotalCount } from './entity/traits/total-count.ts';
 import { getPrototypeChain } from './utils/index.ts';
 
 describe('initializeDatabase', () => {
@@ -54,7 +55,7 @@ describe('initializeDatabase', () => {
     importFolderMock.mockReset();
   });
 
-  it('registers explicit entities, sets Entity.Connection, initializes DataSource, and populates db', async () => {
+  it('registers explicit entities, initializes DataSource, and populates db', async () => {
     class ExplicitOrder extends Entity() {
       @Property(() => String)
       sku!: string;
@@ -70,15 +71,12 @@ describe('initializeDatabase', () => {
     });
 
     expect(initializedDataSources).toHaveLength(1);
-    expect(ExplicitOrder.Connection).toBeTypeOf('function');
 
     const typeormTables = getMetadataArgsStorage().tables;
     expect(typeormTables.some((table) => table.target === ExplicitOrder)).toBe(true);
 
     const gqlObjects = getGraphqlMetadataStorage().objectTypes;
     expect(gqlObjects.some((obj) => obj.target === ExplicitOrder)).toBe(true);
-    expect(gqlObjects.some((obj) => obj.name === 'ExplicitOrderEdge')).toBe(true);
-    expect(gqlObjects.some((obj) => obj.name === 'ExplicitOrderConnection')).toBe(true);
 
     expect(db).toBeInstanceOf(FakeDataSource);
     expect(db.options.database).toBe('pierko_test');
@@ -114,9 +112,6 @@ describe('initializeDatabase', () => {
     expect(importFolderMock).toHaveBeenCalledWith('/virtual/entities', ['analytics/**']);
     expect(importFolderMock).toHaveBeenCalledWith('/virtual/entities/analytics', []);
     expect(initializedDataSources).toHaveLength(2);
-
-    expect(MainUser.Connection).toBeTypeOf('function');
-    expect(AnalyticsEvent.Connection).toBeTypeOf('function');
 
     expect(db.sources.analytics).toBeInstanceOf(FakeDataSource);
     expect(db.sources.analytics.options.database).toBe('analytics_db');
@@ -173,11 +168,6 @@ describe('initializeDatabase', () => {
     expect(importFolderMock).toHaveBeenCalledWith('/virtual/entities/sub/audit', []);
     expect(importFolderMock).toHaveBeenCalledWith('/external/archive-entities', []);
     expect(importFolderMock).toHaveBeenCalledTimes(3);
-
-    expect(PrimaryRecord.Connection).toBeTypeOf('function');
-    expect(InlineBillingRecord.Connection).toBeTypeOf('function');
-    expect(NestedAuditRecord.Connection).toBeTypeOf('function');
-    expect(ExternalArchiveRecord.Connection).toBeTypeOf('function');
     expect(initializedDataSources).toHaveLength(4);
   });
 
@@ -337,10 +327,11 @@ describe('initializeDatabase', () => {
     expect(mysqlCols.get('labels')?.array).toBeUndefined();
   });
 
-  it('applies db.connection defaults and lets per-entity WithTotalCount(...) override totalCount behavior', async () => {
+  it('applies db.connection defaults, source overrides, and per-entity WithTotalCount(...) overrides', async () => {
     class DefaultConnEntity extends Entity() {}
     class FeedConnEntity extends Entity(WithTotalCount(false)) {}
     class RequiredConnEntity extends Entity(WithTotalCount()) {}
+    class AnalyticsConnEntity extends Entity() {}
 
     await initializeDatabase({
       entities: [DefaultConnEntity, FeedConnEntity, RequiredConnEntity],
@@ -349,19 +340,27 @@ describe('initializeDatabase', () => {
         type: 'postgres',
         database: 'connection_opts_test',
       },
+      additionalSources: [
+        {
+          name: 'analytics',
+          entities: [AnalyticsConnEntity],
+          connection: { totalCount: false },
+          type: 'postgres',
+          database: 'analytics_connection_opts_test',
+        },
+      ],
     });
 
-    const gqlFields = getGraphqlMetadataStorage().fields;
-    const totalCountField = (target: object) =>
-      gqlFields.find((field) => field.target === target && field.name === 'totalCount');
+    // Inherits db.connection = { totalCount: 'nullable' } -> 'nullable'
+    expect(resolveEntityTotalCount(DefaultConnEntity)).toBe('nullable');
 
-    // Inherits db.connection = { totalCount: 'nullable' } -> nullable Int
-    expect(totalCountField(DefaultConnEntity.Connection)?.typeOptions.nullable).toBe(true);
+    // Additional source override -> false
+    expect(resolveEntityTotalCount(AnalyticsConnEntity)).toBe(false);
 
-    // Per-entity WithTotalCount(false) -> totalCount omitted from schema
-    expect(totalCountField(FeedConnEntity.Connection)).toBeUndefined();
+    // Per-entity WithTotalCount(false) -> false
+    expect(resolveEntityTotalCount(FeedConnEntity)).toBe(false);
 
-    // Per-entity WithTotalCount() -> required Int!
-    expect(totalCountField(RequiredConnEntity.Connection)?.typeOptions.nullable).toBe(false);
+    // Per-entity WithTotalCount() -> true
+    expect(resolveEntityTotalCount(RequiredConnEntity)).toBe(true);
   });
 });

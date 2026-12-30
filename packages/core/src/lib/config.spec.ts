@@ -1,7 +1,7 @@
 import 'reflect-metadata';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { Action, WithPath, WithRoute, WithStatusCode } from './action/index.ts';
+import { Action, DisabledAction, WithPath, WithRoute, WithStatusCode } from './action/index.ts';
 import { mergePierkoDefaults, normalizePierkoDefaults } from './config.ts';
 import { Property } from './entity/index.ts';
 import { createPierkoApp } from './main.ts';
@@ -24,8 +24,8 @@ class ItemDto extends PierkoObject {
 }
 
 describe('Pierko configuration defaults and overrides', () => {
-  it('validates invalid defaults and merges top-level defaults with router.defaults cleanly', () => {
-    expect(() => normalizePierkoDefaults({ transports: [] })).toThrow('defaults.transports must contain at least one');
+  it('merges top-level defaults with router.defaults cleanly and allows empty opt-in defaults.transports', () => {
+    expect(normalizePierkoDefaults({ transports: [] }).transports).toEqual([]);
 
     const g1: PierkoGuard = () => true;
     const g2: PierkoGuard = () => true;
@@ -166,6 +166,71 @@ describe('Pierko configuration defaults and overrides', () => {
     expect((await app.request('/graphql', { method: 'POST' })).status).toBe(404);
   });
 
+  it('supports opt-in defaults.transports: [] by requiring explicit WithTransports(...) on non-disabled actions', async () => {
+    class UnboundAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/unbound')) {
+      handle() {
+        return ItemDto.create({ id: '1', label: 'unbound' });
+      }
+    }
+
+    class ExplicitRestAction extends Action.Returning(
+      () => ItemDto,
+      WithRoute('GET', '/explicit'),
+      WithTransports('rest'),
+    ) {
+      handle() {
+        return ItemDto.create({ id: '2', label: 'explicit' });
+      }
+    }
+
+    class WipAction extends Action(DisabledAction) {
+      handle() {
+        // noop
+      }
+    }
+
+    class MissingTransportResolver extends Resolver() {
+      getUnbound = UnboundAction;
+    }
+
+    expect(() =>
+      discoverResolverActions(MissingTransportResolver, new MissingTransportResolver(), { transports: [] }),
+    ).toThrow('Action "MissingTransportResolver.getUnbound" has no enabled transports');
+
+    class OptInActionResolver extends Resolver() {
+      getExplicit = ExplicitRestAction;
+      wip = WipAction;
+    }
+
+    class OptInResolver extends Resolver(WithTransports('graphql')) {
+      getViaResolver = UnboundAction;
+    }
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const app = await createPierkoApp({
+        defaults: { transports: [] },
+        router: { resolvers: [OptInActionResolver, OptInResolver] },
+      });
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[pierko] Action "OptInActionResolver.wip" is marked with DisabledAction and is not bound to any transport.',
+      );
+      expect((await app.request('/opt-in-action/explicit')).status).toBe(200);
+      expect((await app.request('/opt-in/unbound')).status).toBe(404);
+
+      const gqlRes = await app.request('/graphql', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: '{ getViaResolver { label } }' }),
+      });
+      expect(await gqlRes.json()).toEqual({ data: { getViaResolver: { label: 'unbound' } } });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('supports router.rest: false, router.rest.basePath, router.rest.onError, and router.graphql options', async () => {
     class BoomAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/boom')) {
       handle(): ItemDto {
@@ -281,7 +346,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class RuntimeStatusAction extends Action(WithRoute('POST', '/runtime')) {
+    class RuntimeStatusAction extends Action(WithRoute('POST', '/runtime'), WithStatusCode()) {
       handle() {
         this.setStatusCode(204);
       }

@@ -1,8 +1,9 @@
 import { type Context as HonoContext, Hono } from 'hono';
 
 import { getActionStatusCode, hydrateAction, isContentlessStatusCode } from '../action/index.ts';
+import { resolveEntityTotalCount } from '../entity/traits/total-count.ts';
 import { BadRequestError } from '../errors.ts';
-import { resolveConnectionResponse } from '../relay/connection.ts';
+import { connectionHasTotalCount, isPierkoConnectionClass, resolveConnectionResponse } from '../relay/connection.ts';
 import type { DiscoveredAction, ResolvedRestFieldBinding } from '../resolver/index.ts';
 import { runGuards } from '../traits/guards.ts';
 
@@ -32,7 +33,7 @@ const extractBindingValue = (
   bodyRecord: Record<string, unknown> | undefined,
 ) => {
   switch (source) {
-    case 'path':
+    case 'pathParam':
       return context.req.param(wireName);
     case 'header':
       return context.req.header(wireName);
@@ -46,13 +47,13 @@ const extractBindingValue = (
     }
     case 'body':
       return bodyRecord?.[wireName];
-    case 'full-body':
+    case 'fullBody':
       return parsedBody;
   }
 };
 
 const extractRestInput = async (context: HonoContext, bindings: ReadonlyArray<ResolvedRestFieldBinding>) => {
-  const needsBody = bindings.some(({ source }) => source === 'body' || source === 'full-body');
+  const needsBody = bindings.some(({ source }) => source === 'body' || source === 'fullBody');
   const parsedBody = needsBody ? await parseJsonBody(context) : undefined;
   const bodyRecord = isRecord(parsedBody) ? parsedBody : undefined;
 
@@ -74,6 +75,7 @@ export const createRestRoutes = (actions: ReadonlyArray<DiscoveredAction>) => {
     ActionClass,
     defaultStatusCode,
     guards,
+    metadata,
     method,
     name,
     path,
@@ -81,6 +83,16 @@ export const createRestRoutes = (actions: ReadonlyArray<DiscoveredAction>) => {
     responseHeaders,
     restBindings,
   } of restActions) {
+    const returnType = metadata.returnType?.();
+    const isConnection = Boolean(metadata.connection) || isPierkoConnectionClass(returnType);
+    const hasTotalCount = metadata.connection
+      ? (metadata.connection.totalCount ??
+          (typeof returnType === 'function' ? resolveEntityTotalCount(returnType) : undefined) ??
+          true) !== false
+      : isConnection
+        ? connectionHasTotalCount(returnType)
+        : true;
+
     resolverRoute.on(method, path, async (context) => {
       const rawInput = await extractRestInput(context, restBindings);
       const instance = hydrateAction(ActionClass, rawInput);
@@ -106,7 +118,7 @@ export const createRestRoutes = (actions: ReadonlyArray<DiscoveredAction>) => {
         return context.body(null, statusCode);
       }
 
-      const payload = await resolveConnectionResponse(result);
+      const payload = await resolveConnectionResponse(result, { isConnection, hasTotalCount });
 
       return context.json(payload, statusCode);
     });

@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { Entity } from '../../entity/index.ts';
 import { PierkoObject } from '../../object/index.ts';
 import { Resolver } from '../../resolver/index.ts';
-import { Action, getActionStatusCode } from '../action.ts';
+import { Action } from '../action.ts';
 import { getActionMetadata } from '../metadata.ts';
 
-import { WithStatusCode } from './status-code.ts';
+import { getActionStatusCode, WithStatusCode } from './status-code.ts';
 
 class CreatedDto extends PierkoObject {}
 
@@ -19,10 +19,7 @@ describe('WithStatusCode', () => {
       }
     }
 
-    expect(getActionMetadata(AcceptedAction)).toMatchObject({
-      statusCode: 202,
-      hasExplicitStatusCode: true,
-    });
+    expect(getActionMetadata(AcceptedAction).statusCode).toBe(202);
     expect(getActionStatusCode(new AcceptedAction())).toBe(202);
 
     class OverriddenReturningAction extends Action.Returning(() => CreatedDto, WithStatusCode(204), WithStatusCode(201)) {
@@ -31,10 +28,32 @@ describe('WithStatusCode', () => {
       }
     }
 
-    expect(getActionMetadata(OverriddenReturningAction)).toMatchObject({
-      statusCode: 201,
-      hasExplicitStatusCode: true,
-    });
+    expect(getActionMetadata(OverriddenReturningAction).statusCode).toBe(201);
+  });
+
+  it('supports WithStatusCode() with no argument for dynamic setStatusCode(...) overrides', () => {
+    class DynamicStatusAction extends Action.Returning(() => CreatedDto, WithStatusCode()) {
+      created = false;
+
+      handle() {
+        if (this.created) {
+          this.setStatusCode(201);
+        }
+
+        return CreatedDto.create({});
+      }
+    }
+
+    expect(getActionMetadata(DynamicStatusAction).statusCode).toBeUndefined();
+
+    const defaultInstance = new DynamicStatusAction();
+    defaultInstance.handle();
+    expect(getActionStatusCode(defaultInstance)).toBe(200);
+
+    const createdInstance = new DynamicStatusAction();
+    createdInstance.created = true;
+    createdInstance.handle();
+    expect(getActionStatusCode(createdInstance)).toBe(201);
   });
 
   it('rejects contentless status codes (204/205/304) on Action.Returning(...)', () => {

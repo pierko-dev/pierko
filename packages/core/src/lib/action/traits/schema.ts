@@ -1,5 +1,15 @@
 import { createActionTrait } from '../action.ts';
 
+declare module '../metadata.ts' {
+  interface ActionMetadataConfig {
+    nullable?: boolean;
+    description?: string;
+    deprecationReason?: string;
+    schemaName?: string;
+    defaultValue?: unknown;
+  }
+}
+
 /**
  * Marks the action's return value as nullable in schema metadata and allows `handle()` to return `null`.
  */

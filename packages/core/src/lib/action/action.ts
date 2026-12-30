@@ -1,66 +1,82 @@
-import type { StatusCode } from 'hono/utils/http-status';
-
+import { getProperties, type PropertyMetadata } from '../entity/property.ts';
+import type { PierkoConnectionTotalCountOption, PierkoConnectionValue } from '../relay/index.ts';
 import type { Awaitable } from '../types.ts';
 
 import {
   ACTION_METADATA,
-  ACTION_RUNTIME_STATUS_CODE,
   type ActionMetadataConfig,
+  type ActionMetadataPatch,
   type ActionReturnTypeRef,
   type ExtractActionReturn,
-  getActionMetadata,
-  isContentlessStatusCode,
   mergeActionMetadata,
   PIERKO_ACTION,
 } from './metadata.ts';
 
 declare const ACTION_TRAIT_TARGET: unique symbol;
 declare const ACTION_TRAIT_FLAGS: unique symbol;
+declare const ACTION_TRAIT_PROPS: unique symbol;
 
-export abstract class BaseAction<TResult = void> {
+export abstract class BaseAction<Result = void> {
   static readonly [PIERKO_ACTION] = true;
   static [ACTION_METADATA]: ActionMetadataConfig = {};
 
-  [ACTION_RUNTIME_STATUS_CODE]?: StatusCode;
-
-  /**
-   * Overrides the HTTP status code for this request at runtime.
-   */
-  protected setStatusCode(code: StatusCode) {
-    const metadata = getActionMetadata(this.constructor as PierkoAction);
-
-    if (metadata.returnType && isContentlessStatusCode(code)) {
-      throw new Error(
-        `Action "${this.constructor.name}" declares a return type with Action.Returning(...) and cannot use contentless status code ${code}.`,
-      );
-    }
-
-    this[ACTION_RUNTIME_STATUS_CODE] = code;
-
-    return this;
-  }
-
-  abstract handle(): Awaitable<TResult>;
+  abstract handle(): Awaitable<Result>;
 }
 
-export type ActionConstructor<TResult = void> = (abstract new () => BaseAction<TResult>) &
+export type ActionConstructor<Result = void, Props = unknown> = (abstract new () => BaseAction<Result> & Props) &
   Pick<typeof BaseAction, keyof typeof BaseAction>;
 
 export type PierkoAction = ActionConstructor<unknown>;
 
-export type PierkoActionTrait<Flags = unknown> = {
-  <B extends PierkoAction>(base: B): B;
+export type PierkoActionTrait<Flags = unknown, Props = unknown> = {
+  <Base extends PierkoAction>(base: Base): Base;
   readonly [ACTION_TRAIT_TARGET]: 'action';
   readonly [ACTION_TRAIT_FLAGS]: Flags;
+  readonly [ACTION_TRAIT_PROPS]: Props;
 };
 
-type ActionResult<R extends ActionReturnTypeRef, T extends ReadonlyArray<PierkoActionTrait>> = [
-  Extract<T[number], PierkoActionTrait<{ readonly nullable: true }>>,
-] extends [never]
-  ? ExtractActionReturn<R>
-  : ExtractActionReturn<R> | null;
+type ActionTraitProps<Trait> = Trait extends PierkoActionTrait<unknown, infer Props> ? Props : unknown;
 
-const extendActionMetadata = (BaseClass: PierkoAction, patch: Partial<ActionMetadataConfig>) => {
+type MergeActionTraitProps<Traits extends ReadonlyArray<PierkoActionTrait>> = Traits extends readonly [
+  infer Head extends PierkoActionTrait,
+  ...infer Rest extends ReadonlyArray<PierkoActionTrait>,
+]
+  ? ActionTraitProps<Head> & MergeActionTraitProps<Rest>
+  : unknown;
+
+type ConnectionFlag<Traits extends ReadonlyArray<PierkoActionTrait>> = Extract<
+  Traits[number],
+  PierkoActionTrait<{ readonly connection: PierkoConnectionTotalCountOption | 'default' }>
+>;
+
+type ActionBaseResult<ReturnTypeRef extends ActionReturnTypeRef, Traits extends ReadonlyArray<PierkoActionTrait>> = [
+  ConnectionFlag<Traits>,
+] extends [never]
+  ? ExtractActionReturn<ReturnTypeRef>
+  : ConnectionFlag<Traits> extends PierkoActionTrait<{ readonly connection: infer TotalCount }>
+    ? TotalCount extends PierkoConnectionTotalCountOption
+      ? PierkoConnectionValue<ExtractActionReturn<ReturnTypeRef>, TotalCount>
+      : PierkoConnectionValue<ExtractActionReturn<ReturnTypeRef>, 'nullable'>
+    : ExtractActionReturn<ReturnTypeRef>;
+
+type ActionResult<ReturnTypeRef extends ActionReturnTypeRef, Traits extends ReadonlyArray<PierkoActionTrait>> = [
+  Extract<Traits[number], PierkoActionTrait<{ readonly nullable: true }>>,
+] extends [never]
+  ? ActionBaseResult<ReturnTypeRef, Traits>
+  : ActionBaseResult<ReturnTypeRef, Traits> | null;
+
+export type ActionCreationValidator = (ActionClass: PierkoAction) => void;
+
+const actionCreationValidators = new Set<ActionCreationValidator>();
+
+/**
+ * Registers a fail-fast validator invoked right after `Action(...)` / `Action.Returning(...)` applies traits.
+ */
+export const registerActionCreationValidator = (validator: ActionCreationValidator) => {
+  actionCreationValidators.add(validator);
+};
+
+const extendActionMetadata = (BaseClass: PierkoAction, patch: ActionMetadataPatch) => {
   abstract class ConfiguredAction extends BaseClass {
     static override [ACTION_METADATA] = mergeActionMetadata(BaseClass[ACTION_METADATA], patch);
   }
@@ -68,39 +84,51 @@ const extendActionMetadata = (BaseClass: PierkoAction, patch: Partial<ActionMeta
   return ConfiguredAction;
 };
 
-export const createActionTrait = <Flags = Record<never, never>>(patch: Partial<ActionMetadataConfig>) =>
-  ((BaseClass: PierkoAction) => extendActionMetadata(BaseClass, patch)) as unknown as PierkoActionTrait<Flags>;
+export const createActionTrait = <Flags = Record<never, never>, Props = unknown>(patch: ActionMetadataPatch) =>
+  ((BaseClass: PierkoAction) => extendActionMetadata(BaseClass, patch)) as unknown as PierkoActionTrait<Flags, Props>;
 
-const applyActionTraits = <B extends PierkoAction>(Base: B, traits: ReadonlyArray<PierkoActionTrait>) =>
-  traits.reduce<PierkoAction>((acc, trait) => trait(acc), Base) as B;
+export const createActionMixin = <Flags = Record<never, never>, Props = unknown>(
+  mixin: (BaseClass: PierkoAction) => PierkoAction,
+) => mixin as unknown as PierkoActionTrait<Flags, Props>;
+
+const applyActionTraits = <Result, const Traits extends ReadonlyArray<PierkoActionTrait>>(
+  BaseClass: ActionConstructor<Result>,
+  traits: Traits,
+) => {
+  const ConfiguredAction = traits.reduce<PierkoAction>((acc, trait) => trait(acc), BaseClass);
+
+  for (const validator of actionCreationValidators) {
+    validator(ConfiguredAction);
+  }
+
+  return ConfiguredAction as ActionConstructor<Result, MergeActionTraitProps<Traits>>;
+};
 
 export interface ActionFactory {
-  <const T extends ReadonlyArray<PierkoActionTrait>>(...traits: T): ActionConstructor<void>;
-  Returning: <R extends ActionReturnTypeRef, const T extends ReadonlyArray<PierkoActionTrait>>(
-    returnType: () => R,
-    ...traits: T
-  ) => ActionConstructor<ActionResult<R, T>>;
+  <const Traits extends ReadonlyArray<PierkoActionTrait>>(
+    ...traits: Traits
+  ): ActionConstructor<void, MergeActionTraitProps<Traits>>;
+  Returning: <ReturnTypeRef extends ActionReturnTypeRef, const Traits extends ReadonlyArray<PierkoActionTrait>>(
+    returnType: () => ReturnTypeRef,
+    ...traits: Traits
+  ) => ActionConstructor<ActionResult<ReturnTypeRef, Traits>, MergeActionTraitProps<Traits>>;
 }
 
-const createVoidAction = <const T extends ReadonlyArray<PierkoActionTrait>>(...traits: T) =>
-  applyActionTraits(BaseAction, traits);
+const createVoidAction = <const Traits extends ReadonlyArray<PierkoActionTrait>>(...traits: Traits) =>
+  applyActionTraits<void, Traits>(BaseAction, traits);
 
-const createReturningAction = <R extends ActionReturnTypeRef, const T extends ReadonlyArray<PierkoActionTrait>>(
-  returnType: () => R,
-  ...traits: T
+const createReturningAction = <
+  ReturnTypeRef extends ActionReturnTypeRef,
+  const Traits extends ReadonlyArray<PierkoActionTrait>,
+>(
+  returnType: () => ReturnTypeRef,
+  ...traits: Traits
 ) => {
-  abstract class ReturningBaseAction extends BaseAction<ActionResult<R, T>> {
+  abstract class ReturningBaseAction extends BaseAction<ActionResult<ReturnTypeRef, Traits>> {
     static override [ACTION_METADATA] = mergeActionMetadata(BaseAction[ACTION_METADATA], { returnType });
   }
 
-  const ConfiguredAction = applyActionTraits(ReturningBaseAction, traits);
-  const { statusCode } = ConfiguredAction[ACTION_METADATA];
-
-  if (statusCode !== undefined && isContentlessStatusCode(statusCode)) {
-    throw new Error(`Action.Returning(...) cannot be combined with contentless status code ${statusCode}.`);
-  }
-
-  return ConfiguredAction;
+  return applyActionTraits(ReturningBaseAction, traits);
 };
 
 export const Action: ActionFactory = Object.assign(createVoidAction, {
@@ -110,16 +138,5 @@ export const Action: ActionFactory = Object.assign(createVoidAction, {
 export const isPierkoAction = (Class: unknown): Class is PierkoAction =>
   typeof Class === 'function' && PIERKO_ACTION in Class && Class[PIERKO_ACTION] === true;
 
-export const getActionStatusCode = (action: BaseAction<unknown>, defaultStatusCode?: StatusCode) => {
-  if (action[ACTION_RUNTIME_STATUS_CODE] !== undefined) {
-    return action[ACTION_RUNTIME_STATUS_CODE];
-  }
-
-  const metadata = getActionMetadata(action.constructor as PierkoAction);
-
-  if (metadata.hasExplicitStatusCode) {
-    return metadata.statusCode;
-  }
-
-  return defaultStatusCode ?? metadata.statusCode;
-};
+export const getActionProperties = (ActionClass: PierkoAction): ReadonlyArray<PropertyMetadata> =>
+  getProperties(ActionClass);

@@ -1,11 +1,19 @@
 import 'reflect-metadata';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Action, WithFullBody, WithHeaders, WithPath, WithQuery, WithRoute, WithStatusCode } from '../action/index.ts';
+import {
+  Action,
+  WithConnection,
+  WithFullBody,
+  WithHeaders,
+  WithPath,
+  WithQuery,
+  WithRoute,
+  WithStatusCode,
+} from '../action/index.ts';
 import { Entity, Property, WithTimestamps } from '../entity/index.ts';
 import { HttpError, NotFoundError } from '../errors.ts';
 import { PierkoObject } from '../object/index.ts';
-import { Connection, ConnectionArgs, connectionFromArray, connectionFromTuple, Edge } from '../relay/index.ts';
 import { discoverResolverActions, Resolver } from '../resolver/index.ts';
 import { WithTransports } from '../traits/index.ts';
 
@@ -143,7 +151,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class UpdateUserAction extends Action.Returning(() => RestUser, WithPath('/:id')) {
+    class UpdateUserAction extends Action.Returning(() => RestUser, WithPath('/:id'), WithStatusCode()) {
       @Property(() => String)
       id!: string;
 
@@ -327,29 +335,43 @@ describe('createRestRoutes', () => {
       title!: string;
     }
 
-    const RestFeedEdge = Edge(RestFeedItem);
-    const LazyRestConnection = Connection(RestFeedEdge, { name: 'LazyRestFeed' });
-    const OmittedRestConnection = Connection(RestFeedEdge, { name: 'OmittedRestFeed', totalCount: false });
-
     const items = [Object.assign(new RestFeedItem(), { id: 'f-1', title: 'Update' })];
 
-    class ListLazyRestAction extends Action.Returning(() => LazyRestConnection, WithRoute('GET', '/lazy')) {
+    class ListLazyRestAction extends Action.Returning(
+      () => RestFeedItem,
+      WithConnection({ name: 'LazyRestFeed' }),
+      WithRoute('GET', '/lazy'),
+    ) {
       async handle() {
-        const slice = connectionFromTuple([items, async () => 55], new ConnectionArgs());
-        return LazyRestConnection.create(slice);
+        return this.connectionFromTuple([items, async () => 55]);
       }
     }
 
-    class ListOmittedRestAction extends Action.Returning(() => OmittedRestConnection, WithRoute('GET', '/stream')) {
+    class ListOmittedRestAction extends Action.Returning(
+      () => RestFeedItem,
+      WithConnection({ name: 'OmittedRestFeed', totalCount: false }),
+      WithRoute('GET', '/stream'),
+    ) {
       async handle() {
-        const slice = connectionFromArray(items, new ConnectionArgs());
-        return OmittedRestConnection.create(slice);
+        return this.connectionFromArray(items);
+      }
+    }
+
+    class ListObjectConnAction extends Action.Returning(
+      () => AuditSummary,
+      WithConnection(),
+      WithRoute('GET', '/summaries'),
+    ) {
+      handle() {
+        const all = [AuditSummary.create({ totalUsers: 1 }), AuditSummary.create({ totalUsers: 2 })];
+        return this.connectionFromTuple([all, all.length]);
       }
     }
 
     class RestFeedResolver extends Resolver.For(RestFeedItem) {
       listLazy = ListLazyRestAction;
       listStream = ListOmittedRestAction;
+      listSummaries = ListObjectConnAction;
     }
 
     const actions = discoverResolverActions(RestFeedResolver, new RestFeedResolver());
@@ -367,5 +389,13 @@ describe('createRestRoutes', () => {
     const streamBody = (await streamRes.json()) as Record<string, unknown>;
     expect('totalCount' in streamBody).toBe(false);
     expect(streamBody.edges).toHaveLength(1);
+
+    const summariesRes = await app.request('/summaries?first=1');
+    expect(summariesRes.status).toBe(200);
+    expect(await summariesRes.json()).toMatchObject({
+      totalCount: 2,
+      pageInfo: { hasNextPage: true, hasPreviousPage: false },
+      edges: [{ node: { totalUsers: 1 } }],
+    });
   });
 });

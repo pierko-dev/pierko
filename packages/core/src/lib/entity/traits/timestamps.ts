@@ -2,9 +2,9 @@ import { Field } from 'type-graphql';
 import { CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
 import { recordInferredColumn } from '../column-types.ts';
-import { createEntityTrait } from '../entity.ts';
+import { createSystemEntityTrait } from '../entity.ts';
 
-export const WithTimestamps = createEntityTrait((BaseClass) => {
+export const WithTimestamps = createSystemEntityTrait((BaseClass) => {
   class TimestampsTrait extends BaseClass {
     @Field(() => Date, { nullable: true })
     @CreateDateColumn()

@@ -12,8 +12,8 @@ import {
   type PierkoEntity,
   type PierkoEntityConnectionOptions,
 } from './entity/index.ts';
-import { getEntityTotalCount } from './entity/traits/total-count.ts';
-import { Connection, Edge, Node } from './relay/index.ts';
+import { configureConnectionTotalCountDefaults } from './entity/traits/total-count.ts';
+import { Node } from './relay/index.ts';
 import { importFolder, resolveDefaultDir } from './utils/index.ts';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -46,18 +46,11 @@ const registerEntities = (
   entities: Array<PierkoEntity>,
   driverType: PierkoDriverType,
   defaultColumnTypes?: PierkoDefaultColumnTypes,
-  defaultConnectionOptions?: PierkoEntityConnectionOptions,
 ) => {
   for (const Entity of entities) {
     TypeOrmEntity()(Entity);
     ObjectType({ implements: Node })(Entity);
     applyDefaultColumnTypes(Entity, driverType, defaultColumnTypes);
-
-    const totalCount = getEntityTotalCount(Entity) ?? defaultConnectionOptions?.totalCount;
-    const EntityEdge = Edge(Entity);
-    const EntityConnection = Connection(EntityEdge, totalCount !== undefined ? { totalCount } : undefined);
-
-    Object.assign(Entity, { Connection: EntityConnection });
   }
 
   return entities;
@@ -161,17 +154,26 @@ const createDataSources = async ({
 
   assertUniqueOwnership(claimedBySource, 'main', rawMainEntities);
 
-  const mainEntities = registerEntities(rawMainEntities, mainSource.type, defaultColumnTypes, connection);
+  const mainEntities = registerEntities(rawMainEntities, mainSource.type, defaultColumnTypes);
   const main = new DataSource({ entities: mainEntities, ...mainSource });
 
   const additional = Object.fromEntries(
-    resolvedAdditional.map(({ columnTypes, connection: sourceConnection, entities: sourceEntities, name, source }) => [
+    resolvedAdditional.map(({ columnTypes, entities: sourceEntities, name, source }) => [
       name,
       new DataSource({
-        entities: registerEntities(sourceEntities, source.type, columnTypes, sourceConnection),
+        entities: registerEntities(sourceEntities, source.type, columnTypes),
         ...source,
       }),
     ]),
+  );
+
+  configureConnectionTotalCountDefaults(
+    connection?.totalCount,
+    resolvedAdditional.flatMap((source) =>
+      source.connection.totalCount !== undefined && source.connection.totalCount !== connection?.totalCount
+        ? [{ entities: source.entities, totalCount: source.connection.totalCount }]
+        : [],
+    ),
   );
 
   return { main, additional };

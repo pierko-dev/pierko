@@ -1,8 +1,9 @@
 import { getProperties, type PropertyMetadata } from '../entity/property.ts';
 import { BadRequestError } from '../errors.ts';
+import { isPierkoInput } from '../input/input.ts';
 import { isPierkoObject } from '../object/object.ts';
 
-import type { PierkoAction } from './action.ts';
+import { getActionProperties, type PierkoAction } from './action.ts';
 
 export type FieldValidationError = {
   field: string;
@@ -77,8 +78,8 @@ const coerceScalar = (field: string, expectedType: unknown, value: unknown): Coe
     return fail(field, `Expected valid Date for "${field}".`);
   }
 
-  // Nested PierkoObject DTO
-  if (isPierkoObject(expectedType)) {
+  // Nested PierkoInput or PierkoObject DTO
+  if (isPierkoInput(expectedType) || isPierkoObject(expectedType)) {
     if (!isRecord(value)) {
       return fail(field, `Expected object for "${field}".`);
     }
@@ -219,7 +220,7 @@ const hydrateProperties = (
  */
 export const hydrateAction = <T extends PierkoAction>(ActionClass: T, rawInput: Record<string, unknown> = {}) => {
   const instance = new (ActionClass as unknown as new () => InstanceType<T>)();
-  const properties = getProperties(ActionClass);
+  const properties = getActionProperties(ActionClass);
   const errors: Array<FieldValidationError> = [];
 
   hydrateProperties(instance as Record<string, unknown>, properties, rawInput, errors);

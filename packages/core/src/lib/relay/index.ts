@@ -3,8 +3,11 @@ export {
   Connection,
   connectionFromPromisedTuple,
   connectionFromTuple,
+  type PierkoConnectionClass,
+  type PierkoConnectionNode,
   type PierkoConnectionOptions,
   type PierkoConnectionTotalCountOption,
+  type PierkoConnectionValue,
 } from './connection.ts';
 export * from './connection-args.ts';
 export * from './edge.ts';
