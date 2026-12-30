@@ -7,16 +7,16 @@ import { getResolverTransports, WithTransports } from '../../traits/transports.t
 import { Action } from '../action.ts';
 import { getActionMetadata } from '../metadata.ts';
 
-import { WithMethod, WithOperation, WithPath, WithRoute } from './route.ts';
+import { extractPathParams, WithMethod, WithPath, WithRoute } from './route.ts';
 
 class RouteItem extends Entity() {
   @Property(() => String)
   name!: string;
 }
 
-describe('WithPath, WithMethod, WithRoute, and WithOperation', () => {
-  it('configures normalized paths, HTTP methods, and GraphQL operation types on Actions', () => {
-    class SubPathAction extends Action(WithPath('items/:id'), WithMethod('PATCH'), WithOperation('mutation')) {
+describe('WithPath, WithMethod, and WithRoute', () => {
+  it('configures normalized paths and HTTP methods on Actions', () => {
+    class SubPathAction extends Action(WithPath('items/:id'), WithMethod('PATCH')) {
       handle() {
         // noop
       }
@@ -24,10 +24,9 @@ describe('WithPath, WithMethod, WithRoute, and WithOperation', () => {
 
     expect(getActionMetadata(SubPathAction)).toMatchObject({
       path: '/items/:id',
-      pathParams: ['id'],
       method: 'PATCH',
-      operation: 'mutation',
     });
+    expect(extractPathParams(getActionMetadata(SubPathAction).path)).toEqual(['id']);
 
     class RootPathAction extends Action(WithRoute('GET', '   ')) {
       handle() {
@@ -66,12 +65,8 @@ describe('WithPath, WithMethod, WithRoute, and WithOperation', () => {
     // @ts-expect-error WithRoute is Action-only
     const _badResolverRoute = () => Resolver(WithRoute('GET', '/health'));
 
-    // @ts-expect-error WithOperation is Action-only
-    const _badResolverOperation = () => Resolver(WithOperation('query'));
-
     expect(typeof _badEntityPath).toBe('function');
     expect(typeof _badResolverMethod).toBe('function');
     expect(typeof _badResolverRoute).toBe('function');
-    expect(typeof _badResolverOperation).toBe('function');
   });
 });

@@ -1,10 +1,7 @@
 import type { ContentfulStatusCode, StatusCode } from 'hono/utils/http-status';
 
-import {
-  DEFAULT_ACTION_TRANSPORTS,
-  DEFAULT_RETURNING_STATUS_CODE,
-  DEFAULT_VOID_STATUS_CODE,
-} from './action/metadata.ts';
+import { DEFAULT_ACTION_TRANSPORTS } from './action/metadata.ts';
+import { DEFAULT_RETURNING_STATUS_CODE, DEFAULT_VOID_STATUS_CODE } from './action/traits/status-code.ts';
 import type { PierkoGuard } from './traits/guards.ts';
 import { type CacheControlOptions, formatCacheControl, normalizeResponseHeaders } from './traits/response.ts';
 import type { HttpMethod, PierkoTransport } from './types.ts';
@@ -53,7 +50,8 @@ export type PierkoConventionsOptions = {
 export type PierkoDefaultsOptions = {
   /**
    * Default transports enabled for resolvers and actions that do not specify `WithTransports(...)`
-   * (default: `['rest', 'graphql']`).
+   * (default: `['rest', 'graphql']`). Set to `[]` to require explicit `WithTransports(...)` on every
+   * non-disabled resolver or action.
    * Precedence: Action `WithTransports` > Resolver `WithTransports` > `defaults.transports`.
    */
   transports?: ReadonlyArray<PierkoTransport>;
@@ -91,9 +89,7 @@ export type NormalizedPierkoConventions = Required<
 
 const NORMALIZED_DEFAULTS = Symbol('pierko:normalized-defaults');
 
-export type NormalizedPierkoDefaults = Required<
-  Pick<PierkoDefaultsOptions, 'transports' | 'guards' | 'responseHeaders'>
-> & {
+export type NormalizedPierkoDefaults = Required<Pick<PierkoDefaultsOptions, 'transports' | 'guards' | 'responseHeaders'>> & {
   readonly [NORMALIZED_DEFAULTS]: true;
   statusCodes: Required<PierkoDefaultStatusCodes>;
   conventions: NormalizedPierkoConventions;
@@ -154,10 +150,6 @@ export const normalizePierkoDefaults = (
   }
 
   const transports = options?.transports !== undefined ? [...new Set(options.transports)] : DEFAULT_ACTION_TRANSPORTS;
-
-  if (transports.length === 0) {
-    throw new Error('Pierko defaults.transports must contain at least one transport ("rest" or "graphql").');
-  }
 
   const mutationMethods = Object.fromEntries(
     Object.entries<HttpMethod | false | undefined>({

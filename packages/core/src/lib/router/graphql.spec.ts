@@ -1,11 +1,24 @@
 import 'reflect-metadata';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Action, WithHeaders, WithQuery, WithRoute, WithStatusCode } from '../action/index.ts';
+import {
+  Action,
+  WithConnection,
+  WithFields,
+  WithGraphQLInput,
+  WithHeaders,
+  WithQuery,
+  WithRoute,
+  WithStatusCode,
+} from '../action/index.ts';
 import { Entity, Property, WithTimestamps } from '../entity/index.ts';
 import { NotFoundError } from '../errors.ts';
+import { PierkoInput } from '../input/index.ts';
 import { PierkoObject } from '../object/index.ts';
-import { Connection, ConnectionArgs, connectionFromArray, connectionFromTuple, Edge } from '../relay/index.ts';
 import { discoverResolverActions, Resolver } from '../resolver/index.ts';
 import { WithTransports } from '../traits/index.ts';
 
@@ -155,7 +168,7 @@ describe('createGraphqlHandler', () => {
 
     const created = await gql(`
       mutation {
-        createUser(name: "Pat", idempotencyKey: "gql1") {
+        createUser(input: { name: "Pat", idempotencyKey: "gql1" }) {
           id
           name
           createdAt
@@ -236,18 +249,14 @@ describe('createGraphqlHandler', () => {
       title!: string;
     }
 
-    const RelayWidgetEdge = Edge(RelayWidget);
-    const RelayWidgetConnection = Connection(RelayWidgetEdge);
-
     const widgets = [
       Object.assign(new RelayWidget(), { id: 'w-1', title: 'Alpha' }),
       Object.assign(new RelayWidget(), { id: 'w-2', title: 'Beta' }),
     ];
 
-    class ListWidgetsAction extends Action.Returning(() => RelayWidgetConnection) {
+    class ListWidgetsAction extends Action.Returning(() => RelayWidget, WithConnection()) {
       async handle() {
-        const result = connectionFromTuple([widgets, widgets.length], new ConnectionArgs());
-        return RelayWidgetConnection.create(result);
+        return this.connectionFromTuple([widgets, widgets.length]);
       }
     }
 
@@ -303,41 +312,36 @@ describe('createGraphqlHandler', () => {
       title!: string;
     }
 
-    const FeedPostEdge = Edge(FeedPost);
-    const LazyFeedConnection = Connection(FeedPostEdge, { name: 'LazyFeedPost' });
-    const NullableFeedConnection = Connection(FeedPostEdge, { name: 'NullableFeedPost', totalCount: 'nullable' });
-    const OmittedFeedConnection = Connection(FeedPostEdge, { name: 'StreamFeedPost', totalCount: false });
-
     const posts = [Object.assign(new FeedPost(), { id: 'p-1', title: 'Hello' })];
     let countExecutions = 0;
 
-    class ListLazyFeedAction extends Action.Returning(() => LazyFeedConnection) {
+    class ListLazyFeedAction extends Action.Returning(() => FeedPost, WithConnection({ name: 'LazyFeedPost' })) {
       async handle() {
-        const slice = connectionFromTuple(
-          [
-            posts,
-            async () => {
-              countExecutions += 1;
-              return 77;
-            },
-          ],
-          new ConnectionArgs(),
-        );
-        return LazyFeedConnection.create(slice);
+        return this.connectionFromTuple([
+          posts,
+          async () => {
+            countExecutions += 1;
+            return 77;
+          },
+        ]);
       }
     }
 
-    class ListNullableFeedAction extends Action.Returning(() => NullableFeedConnection) {
+    class ListNullableFeedAction extends Action.Returning(
+      () => FeedPost,
+      WithConnection({ name: 'NullableFeedPost', totalCount: 'nullable' }),
+    ) {
       async handle() {
-        const slice = connectionFromArray(posts, new ConnectionArgs());
-        return NullableFeedConnection.create(slice);
+        return this.connectionFromArray(posts);
       }
     }
 
-    class ListStreamFeedAction extends Action.Returning(() => OmittedFeedConnection) {
+    class ListStreamFeedAction extends Action.Returning(
+      () => FeedPost,
+      WithConnection({ name: 'StreamFeedPost', totalCount: false }),
+    ) {
       async handle() {
-        const slice = connectionFromArray(posts, new ConnectionArgs());
-        return OmittedFeedConnection.create(slice);
+        return this.connectionFromArray(posts);
       }
     }
 
@@ -385,5 +389,356 @@ describe('createGraphqlHandler', () => {
     // 4. Omitted totalCount -> field does not exist on GraphQL schema type
     const omittedRes = await queryGql('{ listStream { totalCount } }');
     expect(omittedRes.errors?.[0]?.message).toContain('Cannot query field "totalCount" on type "StreamFeedPostConnection"');
+  });
+
+  it('emits a GraphQL SDL schema file when emitSchemaFile is configured', async () => {
+    class EmitSchemaAction extends Action.Returning(() => GqlAuditSummary) {
+      handle() {
+        return GqlAuditSummary.create({ totalUsers: 1 });
+      }
+    }
+
+    class EmitSchemaResolver extends Resolver() {
+      getAuditSummary = EmitSchemaAction;
+    }
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'pierko-gql-schema-'));
+
+    try {
+      const schemaPath = join(tempDir, 'schema.graphql');
+      const actions = discoverResolverActions(EmitSchemaResolver, new EmitSchemaResolver());
+
+      await requireGraphqlHandler([{ ResolverClass: EmitSchemaResolver, actions }], {
+        endpoint: '/graphql',
+        emitSchemaFile: schemaPath,
+      });
+
+      const sdl = await readFile(schemaPath, 'utf8');
+
+      expect(sdl).toContain('type Query');
+      expect(sdl).toContain('getAuditSummary: GqlAuditSummary!');
+      expect(sdl).toContain('type GqlAuditSummary');
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('wraps mutations in generated InputTypes, keeps ID-only mutations flat, supports PierkoInput verbatim names, WithFields, liftPathArgs, and WithConnection', async () => {
+    class DistrictMeta extends PierkoObject {
+      @Property(() => String)
+      region!: string;
+    }
+
+    class District extends Entity(WithTimestamps) {
+      @Property(() => String)
+      name!: string;
+
+      @Property(() => DistrictMeta, { nullable: true })
+      meta?: DistrictMeta | null;
+    }
+
+    class DistrictsFilter extends PierkoInput {
+      @Property(() => String, { nullable: true })
+      query?: string | null;
+    }
+
+    class DistrictsSort extends PierkoInput {
+      @Property(() => String, { nullable: true })
+      field?: string | null;
+    }
+
+    const districts = new Map<string, District>([
+      ['d-1', Object.assign(new District(), { id: 'd-1', name: 'Old Town', meta: DistrictMeta.create({ region: 'Central' }) })],
+      ['d-2', Object.assign(new District(), { id: 'd-2', name: 'New Town', meta: DistrictMeta.create({ region: 'East' }) })],
+    ]);
+
+    class ListDistrictsAction extends Action.Returning(() => District, WithConnection()) {
+      @Property(() => DistrictsFilter, { nullable: true })
+      filter?: DistrictsFilter | null;
+
+      @Property(() => DistrictsSort, { nullable: true })
+      sort?: DistrictsSort | null;
+
+      handle() {
+        const all = [...districts.values()].filter((d) =>
+          this.filter?.query ? d.name.toLowerCase().includes(this.filter.query.toLowerCase()) : true,
+        );
+        return this.connectionFromTuple([all, all.length]);
+      }
+    }
+
+    class ListGroupedDistrictsAction extends Action.Returning(
+      () => District,
+      WithRoute('GET', '/grouped'),
+      WithConnection({ pagination: { input: true } }),
+    ) {
+      handle() {
+        const all = [...districts.values()];
+        return this.connectionFromTuple([all, all.length]);
+      }
+    }
+
+    class ListMetaConnectionAction extends Action.Returning(
+      () => DistrictMeta,
+      WithRoute('GET', '/metas'),
+      WithConnection({ pagination: false }),
+    ) {
+      handle() {
+        const all = [DistrictMeta.create({ region: 'North' })];
+        return this.connectionFromTuple([all, all.length]);
+      }
+    }
+
+    class CreateDistrictAction extends Action.Returning(() => District, WithFields(District)) {
+      handle() {
+        const created = Object.assign(new District(), {
+          id: 'd-3',
+          name: this.name,
+          meta: this.meta ? DistrictMeta.create(this.meta) : null,
+        });
+        districts.set(created.id, created);
+        return created;
+      }
+    }
+
+    class UpdateDistrictAction extends Action.Returning(() => District, WithFields(District, { partial: true })) {
+      handle() {
+        const existing = districts.get(this.id);
+        if (!existing) {
+          throw new NotFoundError(`District "${this.id}" not found`);
+        }
+        if (this.name !== undefined && this.name !== null) {
+          existing.name = this.name;
+        }
+        return existing;
+      }
+    }
+
+    class UpdateDistrictSeparateAction extends Action.Returning(
+      () => District,
+      WithRoute('PATCH', '/:id/separate'),
+      WithFields(District, { partial: true }),
+      WithGraphQLInput({ separate: ['id'] }),
+    ) {
+      handle() {
+        const existing = districts.get(this.id);
+        if (!existing) {
+          throw new NotFoundError(`District "${this.id}" not found`);
+        }
+        if (this.name !== undefined && this.name !== null) {
+          existing.name = this.name;
+        }
+        return existing;
+      }
+    }
+
+    class DeleteDistrictAction extends Action() {
+      @Property(() => String)
+      id!: string;
+
+      handle() {
+        districts.delete(this.id);
+      }
+    }
+
+    class FlatMutationAction extends Action.Returning(
+      () => DistrictMeta,
+      WithRoute('POST', '/flat'),
+      WithGraphQLInput(false),
+    ) {
+      @Property(() => String)
+      region!: string;
+
+      handle() {
+        return DistrictMeta.create({ region: this.region });
+      }
+    }
+
+    class DistrictResolver extends Resolver.For(District) {
+      districts = ListDistrictsAction;
+      groupedDistricts = ListGroupedDistrictsAction;
+      listMetas = ListMetaConnectionAction;
+      createDistrict = CreateDistrictAction;
+      updateDistrict = UpdateDistrictAction;
+      updateDistrictSeparate = UpdateDistrictSeparateAction;
+      deleteDistrict = DeleteDistrictAction;
+      flatMeta = FlatMutationAction;
+    }
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'pierko-gql-dx-'));
+
+    try {
+      const schemaPath = join(tempDir, 'schema.graphql');
+      const actions = discoverResolverActions(DistrictResolver, new DistrictResolver());
+      const yoga = await requireGraphqlHandler([{ ResolverClass: DistrictResolver, actions }], {
+        endpoint: '/graphql',
+        emitSchemaFile: schemaPath,
+      });
+
+      const sdl = await readFile(schemaPath, 'utf8');
+
+      // PierkoInput registers verbatim (no forced Input suffix), PierkoObject registers as DistrictMetaInput
+      expect(sdl).toContain('input DistrictsFilter');
+      expect(sdl).toContain('input DistrictsSort');
+      expect(sdl).not.toContain('DistrictsFilterInput');
+      expect(sdl).toContain('input DistrictMetaInput');
+
+      // Queries: flat Relay args (Int!) + nested PierkoInput; grouped pagination uses ConnectionArgsInput; pagination: false omits args
+      expect(sdl).toMatch(
+        /districts\(\s*"""Paginate after opaque cursor"""\s*after: String\s*"""Paginate before opaque cursor"""\s*before: String\s*filter: DistrictsFilter\s*"""Paginate first"""\s*first: Int\s*"""Paginate last"""\s*last: Int\s*sort: DistrictsSort\s*\): DistrictConnection!/,
+      );
+      expect(sdl).toContain('groupedDistricts(pagination: ConnectionArgsInput): DistrictConnection!');
+      expect(sdl).toContain('listMetas: DistrictMetaConnection!');
+      expect(sdl).toContain('input ConnectionArgsInput');
+
+      // Mutations: CreateDistrictInput, UpdateDistrictInput (id inside), UpdateDistrictSeparateInput (id separate), ID-only flat delete, explicit flat opt-out
+      expect(sdl).toContain('createDistrict(input: CreateDistrictInput!): District!');
+      expect(sdl).toContain('updateDistrict(input: UpdateDistrictInput!): District!');
+      expect(sdl).toContain('updateDistrictSeparate(id: ID!, input: UpdateDistrictSeparateInput!): District!');
+      expect(sdl).toContain('deleteDistrict(id: String!): Boolean!');
+      expect(sdl).not.toContain('DeleteDistrictInput');
+      expect(sdl).toContain('flatMeta(region: String!): DistrictMeta!');
+
+      const exec = async (query: string) => {
+        const res = await yoga.fetch(
+          new Request('http://localhost/graphql', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ query }),
+          }),
+        );
+        return (await res.json()) as { data?: Record<string, unknown>; errors?: unknown };
+      };
+
+      const listRes = await exec(`
+        query {
+          districts(first: 1, filter: { query: "town" }) {
+            totalCount
+            pageInfo { hasNextPage }
+            edges { node { id name meta { region } } }
+          }
+          groupedDistricts(pagination: { first: 1 }) {
+            totalCount
+            edges { node { id name } }
+          }
+          listMetas {
+            totalCount
+            edges { node { region } }
+          }
+        }
+      `);
+      expect(listRes.errors).toBeUndefined();
+      expect(listRes.data).toMatchObject({
+        districts: {
+          totalCount: 2,
+          pageInfo: { hasNextPage: true },
+          edges: [{ node: { id: 'd-1', name: 'Old Town', meta: { region: 'Central' } } }],
+        },
+        groupedDistricts: {
+          totalCount: 2,
+          edges: [{ node: { id: 'd-1', name: 'Old Town' } }],
+        },
+        listMetas: {
+          totalCount: 1,
+          edges: [{ node: { region: 'North' } }],
+        },
+      });
+
+      const mutRes = await exec(`
+        mutation {
+          createDistrict(input: { name: "Harbor", meta: { region: "South" } }) { id name meta { region } }
+          updateDistrict(input: { id: "d-1", name: "Historic Old Town" }) { id name }
+          updateDistrictSeparate(id: "d-2", input: { name: "Modern Town" }) { id name }
+          deleteDistrict(id: "d-3")
+          flatMeta(region: "West") { region }
+        }
+      `);
+      expect(mutRes.errors).toBeUndefined();
+      expect(mutRes.data).toEqual({
+        createDistrict: { id: 'd-3', name: 'Harbor', meta: { region: 'South' } },
+        updateDistrict: { id: 'd-1', name: 'Historic Old Town' },
+        updateDistrictSeparate: { id: 'd-2', name: 'Modern Town' },
+        deleteDistrict: true,
+        flatMeta: { region: 'West' },
+      });
+
+      // Verify liftPathArgs: true globally lifts path-bound `id` on updateDistrict
+      const liftedSchemaPath = join(tempDir, 'schema-lifted.graphql');
+      await requireGraphqlHandler([{ ResolverClass: DistrictResolver, actions }], {
+        endpoint: '/graphql',
+        emitSchemaFile: liftedSchemaPath,
+        liftPathArgs: true,
+      });
+      const liftedSdl = await readFile(liftedSchemaPath, 'utf8');
+      expect(liftedSdl).toContain('updateDistrict(id: ID!, input: UpdateDistrictInput!): District!');
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports inputStyle: "flat" and inputStyle: "input" global modes', async () => {
+    class ModeItem extends PierkoObject {
+      @Property(() => String)
+      label!: string;
+    }
+
+    class SearchModeAction extends Action.Returning(() => [ModeItem], WithRoute('GET', '/search')) {
+      @Property(() => String, { nullable: true })
+      q?: string | null;
+
+      handle() {
+        return [ModeItem.create({ label: this.q ?? 'all' })];
+      }
+    }
+
+    class CreateModeAction extends Action.Returning(() => ModeItem, WithRoute('POST', '/')) {
+      @Property(() => String)
+      label!: string;
+
+      handle() {
+        return ModeItem.create({ label: this.label });
+      }
+    }
+
+    class ModeResolver extends Resolver() {
+      searchModes = SearchModeAction;
+      createMode = CreateModeAction;
+    }
+
+    const actions = discoverResolverActions(ModeResolver, new ModeResolver());
+    const tempDir = await mkdtemp(join(tmpdir(), 'pierko-gql-modes-'));
+
+    try {
+      const flatPath = join(tempDir, 'flat.graphql');
+      await requireGraphqlHandler([{ ResolverClass: ModeResolver, actions }], {
+        endpoint: '/graphql',
+        inputStyle: 'flat',
+        emitSchemaFile: flatPath,
+      });
+      const flatSdl = await readFile(flatPath, 'utf8');
+      expect(flatSdl).toContain('createMode(label: String!): ModeItem!');
+      expect(flatSdl).toContain('searchModes(q: String): [ModeItem!]!');
+
+      const allInputPath = join(tempDir, 'all-input.graphql');
+      const allInputYoga = await requireGraphqlHandler([{ ResolverClass: ModeResolver, actions }], {
+        endpoint: '/graphql',
+        inputStyle: 'input',
+        emitSchemaFile: allInputPath,
+      });
+      const allInputSdl = await readFile(allInputPath, 'utf8');
+      expect(allInputSdl).toContain('createMode(input: CreateModeInput!): ModeItem!');
+      expect(allInputSdl).toContain('searchModes(input: SearchModesInput): [ModeItem!]!');
+
+      const res = await allInputYoga.fetch(
+        new Request('http://localhost/graphql', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: '{ searchModes { label } }' }),
+        }),
+      );
+      expect(await res.json()).toEqual({ data: { searchModes: [{ label: 'all' }] } });
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   });
 });

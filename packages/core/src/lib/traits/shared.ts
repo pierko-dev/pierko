@@ -1,11 +1,11 @@
 import { createActionTrait, isPierkoAction, type PierkoActionTrait } from '../action/action.ts';
-import type { ActionMetadataConfig } from '../action/metadata.ts';
+import type { ActionMetadataPatch } from '../action/metadata.ts';
 import type { BaseResolver, PierkoResolverTrait } from '../resolver/resolver.ts';
 
 export type PierkoSharedTrait = PierkoActionTrait & PierkoResolverTrait<Record<never, never>>;
 
 export const createActionResolverTrait = (
-  actionPatch: Partial<ActionMetadataConfig>,
+  actionPatch: ActionMetadataPatch,
   onResolver: (ResolverSubclass: typeof BaseResolver) => void,
 ) => {
   const actionTrait = createActionTrait(actionPatch);

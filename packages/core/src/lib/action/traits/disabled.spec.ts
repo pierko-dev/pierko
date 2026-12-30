@@ -11,7 +11,7 @@ import { getActionMetadata, validateAction } from '../metadata.ts';
 import { DisabledAction } from './disabled.ts';
 
 describe('DisabledAction', () => {
-  it('marks an action as disabled with empty transports and passes validation', () => {
+  it('marks an action as disabled and passes validation', () => {
     class WorkInProgressAction extends Action(DisabledAction) {
       handle() {
         // noop
@@ -20,8 +20,6 @@ describe('DisabledAction', () => {
 
     const metadata = validateAction(WorkInProgressAction);
     expect(metadata.disabled).toBe(true);
-    expect(metadata.transports).toEqual([]);
-    expect(metadata.hasExplicitTransports).toBe(true);
   });
 
   it('can be overridden by a subsequent WithTransports(...) trait', () => {

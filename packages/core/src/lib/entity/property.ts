@@ -12,9 +12,10 @@ import {
   type RelationOptions,
 } from 'typeorm';
 
+import { isPierkoInput, type PierkoInput } from '../input/input.ts';
 import { isPierkoObject, type PierkoObject } from '../object/object.ts';
 import type { AbstractClassType } from '../types.ts';
-import { getPrototypeChain } from '../utils/index.ts';
+import { getPrototypeChain, unwrapArrayType } from '../utils/index.ts';
 
 import { type InferredColumnKind, recordInferredColumn } from './column-types.ts';
 import { type BaseEntity, isPierkoEntity } from './entity.ts';
@@ -24,6 +25,7 @@ export type PropertyEnumType = Record<string, string | number>;
 export type PropertySingleType =
   | PropertyScalarType
   | PropertyEnumType
+  | AbstractClassType<PierkoInput>
   | AbstractClassType<PierkoObject>
   | AbstractClassType<BaseEntity>
   | ClassType;
@@ -62,7 +64,7 @@ export type PropertyMetadata = {
 
 const propertyRegistry = new WeakMap<object, Map<string, PropertyMetadata>>();
 
-const recordPropertyMetadata = (targetConstructor: object, metadata: PropertyMetadata) => {
+export const recordPropertyMetadata = (targetConstructor: object, metadata: PropertyMetadata) => {
   const existing = propertyRegistry.get(targetConstructor);
 
   if (existing) {
@@ -76,10 +78,11 @@ const recordPropertyMetadata = (targetConstructor: object, metadata: PropertyMet
  * Returns all `@Property`-decorated fields declared on `Class` and its ancestors,
  * with derived declarations overriding ancestor declarations of the same name.
  */
-export const getProperties = (Class: AbstractClassType) => [
+export const getProperties = (Class: AbstractClassType, options?: { exclude?: (target: object) => boolean }) => [
   ...new Map(
     getPrototypeChain(Class)
       .reverse()
+      .filter((current) => !options?.exclude?.(current))
       .flatMap((current) => [...(propertyRegistry.get(current) ?? [])]),
   ).values(),
 ];
@@ -114,7 +117,7 @@ const SCALAR_COLUMN_TYPES = new Map<unknown, ColumnOptions['type']>([
 
 const inferColumnOptions = (type: PropertyTypeFactory): { options: Partial<ColumnOptions>; kind?: InferredColumnKind } => {
   const resolved = type();
-  const resolvedType = SCALAR_COLUMN_TYPES.get(Array.isArray(resolved) ? resolved[0] : resolved);
+  const resolvedType = SCALAR_COLUMN_TYPES.get(unwrapArrayType(resolved));
 
   if (resolvedType === undefined) {
     return {
@@ -132,7 +135,7 @@ const inferColumnOptions = (type: PropertyTypeFactory): { options: Partial<Colum
 
   return {
     options: { type: resolvedType },
-    ...(resolvedType === Date ? { kind: { kind: 'date' } } : {}),
+    kind: resolvedType === Date ? { kind: 'date' } : undefined,
   };
 };
 
@@ -148,11 +151,12 @@ export function Property(type: PropertyTypeFactory, options: PropertyOptions = {
 
     const isEntity = isPierkoEntity(target.constructor);
     const isObject = isPierkoObject(target.constructor);
+    const isInput = isPierkoInput(target.constructor);
 
-    // Actions bind flat fields dynamically per transport (REST binding / GraphQL @Arg),
-    // whereas Entities and PierkoObjects expose fields directly as GraphQL ObjectType fields.
-    if (isEntity || isObject) {
-      Field(type, { nullable, ...(defaultValue !== undefined ? { defaultValue } : {}), ...field })(target, name);
+    // Actions bind flat fields dynamically per transport (REST binding / GraphQL @Arg or generated InputType),
+    // whereas Entities, PierkoObjects, and PierkoInputs expose fields directly as GraphQL fields.
+    if (isEntity || isObject || isInput) {
+      Field(type, { nullable, defaultValue, ...field })(target, name);
     }
 
     // Only Entities map properties to TypeORM database columns and relations.
@@ -164,8 +168,7 @@ export function Property(type: PropertyTypeFactory, options: PropertyOptions = {
       const { type: explicitType, inverseSide, main = false, options: relationOptions = {} } = relation;
 
       const resolveTarget = () => {
-        const resolved = type();
-        const resolvedTarget = Array.isArray(resolved) ? resolved[0] : resolved;
+        const resolvedTarget = unwrapArrayType(type());
 
         if (typeof resolvedTarget !== 'function') {
           throw new Error(`@Property relation "${name}" must target an Entity class.`);
@@ -179,7 +182,7 @@ export function Property(type: PropertyTypeFactory, options: PropertyOptions = {
         (() => {
           const resolved = type();
           const isArray = Array.isArray(resolved);
-          const resolvedTarget = isArray ? resolved[0] : resolved;
+          const resolvedTarget = unwrapArrayType(resolved);
 
           if (typeof resolvedTarget !== 'function') {
             throw new Error(`@Property relation "${name}" must target an Entity class.`);

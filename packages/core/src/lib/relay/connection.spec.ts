@@ -6,7 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { PierkoObject } from '../object/index.ts';
 
 import { ConnectionArgs } from './connection-args.ts';
-import { Connection, connectionFromPromisedTuple, connectionFromTuple, resolveConnectionResponse } from './connection.ts';
+import {
+  Connection,
+  connectionFromPromisedTuple,
+  connectionFromTuple,
+  connectionHasTotalCount,
+  getOrCreateNodeConnection,
+  resolveConnectionResponse,
+} from './connection.ts';
 import { Edge } from './edge.ts';
 import { PageInfo } from './page-info.ts';
 
@@ -40,10 +47,12 @@ describe('Relay Connection', () => {
     ).toBe(true);
 
     expect(OrgMemberConnection.name).toBe('OrgMemberConnection');
-    expect(storage.objectTypes.some((t) => t.target === OrgMemberConnection && t.name === 'OrgMemberConnection')).toBe(true);
+    expect(storage.objectTypes.some((t) => t.target === OrgMemberConnection && t.name === 'OrgMemberConnection')).toBe(
+      true,
+    );
 
     expect(ExplicitConnection.name).toBe('CatalogConnection');
-    expect(new DirectConnection()).toBeInstanceOf(PierkoObject);
+    expect(new DirectConnection()).toBeInstanceOf(DirectConnection);
   });
 
   it('throws for generic Edge or anonymous classes without an explicit name', () => {
@@ -68,9 +77,8 @@ describe('Relay Connection', () => {
     );
   });
 
-  it('registers pageInfo, edges, and Int totalCount fields and hydrates instances via create()', () => {
-    @ObjectType()
-    class RelayWidget {
+  it('registers pageInfo, edges, and Int totalCount fields and caches connections per node and options', () => {
+    class RelayWidget extends PierkoObject {
       id!: string;
       title!: string;
     }
@@ -84,21 +92,14 @@ describe('Relay Connection', () => {
     expect(fields.find((field) => field.name === 'edges')?.getType()).toBe(RelayWidgetEdge);
     expect(fields.find((field) => field.name === 'totalCount')?.getType()).toBe(Int);
 
-    const widgets = [
-      Object.assign(new RelayWidget(), { id: 'w-1', title: 'Alpha' }),
-      Object.assign(new RelayWidget(), { id: 'w-2', title: 'Beta' }),
-    ];
-
-    const result = connectionFromTuple([widgets, widgets.length], new ConnectionArgs());
-    const connection = RelayWidgetConnection.create(result);
-
-    expect(connection).toBeInstanceOf(RelayWidgetConnection);
-    expect(connection).toBeInstanceOf(PierkoObject);
-    expect(connection.totalCount).toBe(2);
-    expect(connection.edges.map((edge) => edge.node)).toEqual(widgets);
+    const cachedA = getOrCreateNodeConnection(RelayWidget);
+    const cachedB = getOrCreateNodeConnection(RelayWidget);
+    const cachedNoTotal = getOrCreateNodeConnection(RelayWidget, { totalCount: false });
+    expect(cachedA).toBe(cachedB);
+    expect(cachedA).not.toBe(cachedNoTotal);
   });
 
-  it('supports default, nullable, and omitted totalCount options', () => {
+  it('supports default, nullable, and omitted totalCount options', async () => {
     @ObjectType()
     class FeedEntry {
       id!: string;
@@ -118,10 +119,16 @@ describe('Relay Connection', () => {
     expect(getTotalCountMeta(NoTotalConnection)).toBeUndefined();
     expect(getTotalCountMeta(DefaultConnection)?.typeOptions.nullable).toBe(false);
     expect(getTotalCountMeta(NullableConnection)?.typeOptions.nullable).toBe(true);
+    expect(connectionHasTotalCount(DefaultConnection)).toBe(true);
+    expect(connectionHasTotalCount(NullableConnection)).toBe(true);
+    expect(connectionHasTotalCount(NoTotalConnection)).toBe(false);
 
-    // Omitted mode strips any accidental totalCount passed to create()
+    // Omitted mode strips any accidental totalCount when resolving the connection response
     const baseSlice = connectionFromArray([new FeedEntry()], new ConnectionArgs());
-    const omittedInstance = NoTotalConnection.create({ ...baseSlice, ...({ totalCount: 5 } as object) });
+    const omittedInstance = await resolveConnectionResponse(
+      { ...baseSlice, totalCount: 5 },
+      { isConnection: true, hasTotalCount: connectionHasTotalCount(NoTotalConnection) },
+    );
     expect('totalCount' in omittedInstance).toBe(false);
   });
 });
@@ -141,26 +148,20 @@ describe('connectionFromTuple', () => {
   });
 
   it('paginates forward with after cursor and backward with last/before', () => {
-    const firstPage = connectionFromTuple([items, 3], Object.assign(new ConnectionArgs(), { first: 1 }));
-    const nextPage = connectionFromTuple(
-      [items, 3],
-      Object.assign(new ConnectionArgs(), { first: 2, after: firstPage.pageInfo.endCursor ?? undefined }),
-    );
+    const firstPage = connectionFromTuple([items, 3], { first: 1 });
+    const nextPage = connectionFromTuple([items, 3], { first: 2, after: firstPage.pageInfo.endCursor });
 
     expect(nextPage.edges.map((edge) => edge.node)).toEqual([items[1], items[2]]);
     expect(nextPage.pageInfo.hasNextPage).toBe(false);
 
-    const prevPage = connectionFromTuple(
-      [items, 3],
-      Object.assign(new ConnectionArgs(), { last: 1, before: nextPage.pageInfo.endCursor ?? undefined }),
-    );
+    const prevPage = connectionFromTuple([items, 3], { last: 1, before: nextPage.pageInfo.endCursor });
     expect(prevPage.edges.map((edge) => edge.node)).toEqual([items[1]]);
   });
 });
 
 describe('connectionFromPromisedTuple', () => {
   it('builds a connection from a promised [nodes, totalCount] tuple', async () => {
-    const connection = await connectionFromPromisedTuple(Promise.resolve([items, 42]), new ConnectionArgs());
+    const connection = await connectionFromPromisedTuple(Promise.resolve([items, 42]));
 
     expect(connection.totalCount).toBe(42);
     expect(connection.edges).toHaveLength(3);
@@ -178,7 +179,6 @@ describe('connectionFromPromisedTuple', () => {
           return 99;
         },
       ]),
-      new ConnectionArgs(),
     );
 
     expect(countCalls).toBe(0);
@@ -188,28 +188,24 @@ describe('connectionFromPromisedTuple', () => {
 });
 
 describe('resolveConnectionResponse', () => {
-  it('resolves lazy totalCount thunks on Connection instances', async () => {
-    @ObjectType()
-    class ResolvedFeedEntry {
-      id!: string;
-    }
-
-    const ResolvedFeedConnection = Connection(Edge(ResolvedFeedEntry), { name: 'ResolvedFeed' });
-    const baseSlice = connectionFromArray([new ResolvedFeedEntry()], new ConnectionArgs());
+  it('resolves lazy totalCount thunks and strips disabled totalCount for Connection responses', async () => {
+    const baseSlice = connectionFromArray([{ id: '1' }], {});
 
     let calls = 0;
-    const lazyInstance = ResolvedFeedConnection.create({
+    const lazySlice = {
       ...baseSlice,
       totalCount: async () => {
         calls += 1;
         return 12;
       },
-    });
-    expect(calls).toBe(0);
+    };
 
-    const resolvedJson = await resolveConnectionResponse(lazyInstance);
+    const resolvedJson = await resolveConnectionResponse(lazySlice, { isConnection: true, hasTotalCount: true });
     expect(resolvedJson.totalCount).toBe(12);
     expect(calls).toBe(1);
+
+    const stripped = await resolveConnectionResponse({ ...baseSlice, totalCount: 5 }, { isConnection: true, hasTotalCount: false });
+    expect('totalCount' in stripped).toBe(false);
   });
 
   it('returns non-connection values untouched', async () => {

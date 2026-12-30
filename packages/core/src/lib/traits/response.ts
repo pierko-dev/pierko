@@ -3,6 +3,12 @@ import { getPrototypeChain } from '../utils/index.ts';
 
 import { createActionResolverTrait, type PierkoSharedTrait } from './shared.ts';
 
+declare module '../action/metadata.ts' {
+  interface ActionMetadataConfig {
+    responseHeaders?: Readonly<Record<string, string>>;
+  }
+}
+
 export type CacheControlOptions = {
   public?: boolean;
   private?: boolean;
@@ -75,9 +81,12 @@ export type PierkoResponseHeadersTrait = PierkoSharedTrait;
 export const WithResponseHeaders = (headers: Record<string, string>): PierkoResponseHeadersTrait => {
   const normalized = normalizeResponseHeaders(headers);
 
-  return createActionResolverTrait({ responseHeaders: normalized }, (ResolverSubclass) => {
-    resolverResponseHeadersRegistry.set(ResolverSubclass, normalized);
-  });
+  return createActionResolverTrait(
+    ({ responseHeaders }) => ({ responseHeaders: { ...responseHeaders, ...normalized } }),
+    (ResolverSubclass) => {
+      resolverResponseHeadersRegistry.set(ResolverSubclass, normalized);
+    },
+  );
 };
 
 /**

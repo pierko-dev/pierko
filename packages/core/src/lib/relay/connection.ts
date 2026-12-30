@@ -1,21 +1,26 @@
 import {
   connectionFromArray,
   type Connection as RelayConnection,
+  type ConnectionArguments,
   type Edge as RelayEdge,
 } from 'graphql-relay';
 import { type ClassType, Field, Int, ObjectType } from 'type-graphql';
 
-import { PierkoObject, type PierkoObjectClass } from '../object/index.ts';
+import type { BaseEntity } from '../entity/entity.ts';
+import type { PierkoObject } from '../object/object.ts';
 import type { Awaitable } from '../types.ts';
 
-import { ConnectionArgs } from './connection-args.ts';
+import { Edge } from './edge.ts';
 import { PageInfo } from './page-info.ts';
 
-const PIERKO_CONNECTION = Symbol('pierko:connection');
+const PIERKO_CONNECTION_CLASS = Symbol('pierko:connection:class');
+const PIERKO_CONNECTION_HAS_TOTAL_COUNT = Symbol('pierko:connection:has-total-count');
 
 export type PierkoConnectionTotalCountOption = boolean | 'nullable';
 
-export type PierkoConnectionOptions<TTotalCount extends PierkoConnectionTotalCountOption = true> = {
+export type PierkoConnectionNode = BaseEntity | PierkoObject;
+
+export type PierkoConnectionOptions<TotalCount extends PierkoConnectionTotalCountOption = true> = {
   /** Optional GraphQL schema base name override (defaults to the Edge/Node class name). */
   name?: string;
   /**
@@ -24,12 +29,12 @@ export type PierkoConnectionOptions<TTotalCount extends PierkoConnectionTotalCou
    * - `'nullable'`: nullable `Int`, optional `number` or lazy `() => Awaitable<number | null | undefined>`
    * - `false`: omits `totalCount` completely from the schema and type (e.g. feeds/streams)
    */
-  totalCount?: TTotalCount;
+  totalCount?: TotalCount;
 };
 
-type TotalCountValue<T extends number | null | undefined = number> = T | (() => Awaitable<T>);
+export type TotalCountValue<Value extends number | null | undefined = number> = Value | (() => Awaitable<Value>);
 type AnyTotalCount = TotalCountValue<number | null | undefined>;
-type TotalCountFn<T extends number | null | undefined = number | null | undefined> = () => Awaitable<T>;
+type TotalCountFn<Value extends number | null | undefined = number | null | undefined> = () => Awaitable<Value>;
 
 type TotalCountFieldMap = {
   true: { totalCount: TotalCountValue };
@@ -37,9 +42,28 @@ type TotalCountFieldMap = {
   false: Record<never, never>;
 };
 
-type TotalCountField<T extends PierkoConnectionTotalCountOption> = TotalCountFieldMap[`${T}`];
+export type TotalCountField<TotalCount extends PierkoConnectionTotalCountOption> = TotalCountFieldMap[`${TotalCount}`];
+
+export type PierkoConnectionValue<
+  Node = unknown,
+  TotalCount extends PierkoConnectionTotalCountOption = true,
+> = RelayConnection<Node> & TotalCountField<TotalCount>;
+
+export type PierkoConnectionClass<
+  Node = unknown,
+  TotalCount extends PierkoConnectionTotalCountOption = true,
+> = (new () => PierkoConnectionValue<Node, TotalCount>) & {
+  readonly [PIERKO_CONNECTION_CLASS]: true;
+  readonly [PIERKO_CONNECTION_HAS_TOTAL_COUNT]: boolean;
+};
 
 const isTotalCountFn = (value: unknown): value is TotalCountFn => typeof value === 'function';
+
+export const isPierkoConnectionClass = (value: unknown): value is PierkoConnectionClass<unknown, 'nullable'> =>
+  typeof value === 'function' && PIERKO_CONNECTION_CLASS in value && value[PIERKO_CONNECTION_CLASS] === true;
+
+export const connectionHasTotalCount = (value: unknown) =>
+  isPierkoConnectionClass(value) ? value[PIERKO_CONNECTION_HAS_TOTAL_COUNT] : true;
 
 const resolveConnectionBaseName = (edgeClass: ClassType, explicitName?: string) => {
   const fromExplicit = explicitName?.trim();
@@ -57,17 +81,34 @@ const resolveConnectionBaseName = (edgeClass: ClassType, explicitName?: string) 
   throw new Error('Connection(...) requires a named edge class or an explicit name.');
 };
 
+export type ResolveConnectionResponseOptions = {
+  /** Whether the action returns a Relay Connection. */
+  isConnection?: boolean;
+  /** Whether the Connection schema exposes `totalCount` (when `false`, any `totalCount` property is stripped). */
+  hasTotalCount?: boolean;
+};
+
 /**
- * Resolves lazy `totalCount` thunks on Pierko Connection instances for REST/JSON serialization.
+ * Resolves lazy `totalCount` thunks on Pierko Connection responses for REST/JSON serialization
+ * and strips `totalCount` when disabled on the Connection type.
  */
-export const resolveConnectionResponse = async <T>(value: T) => {
-  if (
-    typeof value === 'object' &&
-    value !== null &&
-    PIERKO_CONNECTION in value &&
-    'totalCount' in value &&
-    isTotalCountFn(value.totalCount)
-  ) {
+export const resolveConnectionResponse = async <Response>(
+  value: Response,
+  options: ResolveConnectionResponseOptions = {},
+) => {
+  if (typeof value !== 'object' || value === null || !options.isConnection) {
+    return value;
+  }
+
+  if (options.hasTotalCount === false) {
+    if ('totalCount' in value) {
+      return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'totalCount')) as Response;
+    }
+
+    return value;
+  }
+
+  if ('totalCount' in value && isTotalCountFn(value.totalCount)) {
     return { ...value, totalCount: await value.totalCount() };
   }
 
@@ -80,11 +121,11 @@ export const resolveConnectionResponse = async <T>(value: T) => {
  */
 export function Connection<
   EdgeType extends RelayEdge<unknown>,
-  const TTotalCount extends PierkoConnectionTotalCountOption = true,
+  const TotalCount extends PierkoConnectionTotalCountOption = true,
 >(
   EdgeClass: ClassType<EdgeType>,
-  nameOrOptions?: string | PierkoConnectionOptions<TTotalCount>,
-): PierkoObjectClass<RelayConnection<EdgeType['node']> & TotalCountField<TTotalCount>> {
+  nameOrOptions?: string | PierkoConnectionOptions<TotalCount>,
+): PierkoConnectionClass<EdgeType['node'], TotalCount> {
   const options = typeof nameOrOptions === 'string' ? { name: nameOrOptions } : (nameOrOptions ?? {});
 
   const connectionName = `${resolveConnectionBaseName(EdgeClass, options.name)}Connection`;
@@ -92,8 +133,9 @@ export function Connection<
   const isTotalCountNullable = options.totalCount === 'nullable';
 
   @ObjectType(connectionName)
-  class ConnectionClass extends PierkoObject implements RelayConnection<EdgeType['node']> {
-    readonly [PIERKO_CONNECTION] = true;
+  class ConnectionClass implements RelayConnection<EdgeType['node']> {
+    static readonly [PIERKO_CONNECTION_CLASS] = true as const;
+    static readonly [PIERKO_CONNECTION_HAS_TOTAL_COUNT] = hasTotalCount;
 
     @Field(() => PageInfo)
     pageInfo!: PageInfo;
@@ -102,16 +144,6 @@ export function Connection<
     edges!: Array<EdgeType>;
 
     declare totalCount: TotalCountValue;
-
-    static override create<T extends PierkoObject>(this: new () => T, data?: Partial<T>): T {
-      const instance = Object.assign(new this(), data);
-
-      if (!hasTotalCount && 'totalCount' in instance) {
-        delete instance.totalCount;
-      }
-
-      return instance;
-    }
   }
 
   if (hasTotalCount) {
@@ -123,12 +155,59 @@ export function Connection<
   return ConnectionClass;
 }
 
-export const connectionFromTuple = <T, C extends AnyTotalCount>(
-  [items, totalCount]: readonly [ReadonlyArray<T>, C],
-  args: ConnectionArgs,
+const nodeEdgeCache = new WeakMap<object, ClassType<RelayEdge<unknown>>>();
+const nodeConnectionCache = new WeakMap<object, Map<string, PierkoConnectionClass<unknown, 'nullable'>>>();
+
+const getOrCreateNodeEdge = <Node extends PierkoConnectionNode>(NodeClass: ClassType<Node>) => {
+  const cached = nodeEdgeCache.get(NodeClass);
+
+  if (cached) {
+    return cached as ClassType<RelayEdge<Node>>;
+  }
+
+  const NodeEdge = Edge(NodeClass);
+  nodeEdgeCache.set(NodeClass, NodeEdge);
+
+  return NodeEdge;
+};
+
+/**
+ * Lazily creates and caches a Relay `Edge` + `Connection` `@ObjectType` class for a node class (`Entity` or `PierkoObject`).
+ */
+export const getOrCreateNodeConnection = <Node extends PierkoConnectionNode>(
+  NodeClass: ClassType<Node>,
+  options: PierkoConnectionOptions<PierkoConnectionTotalCountOption> = {},
+): PierkoConnectionClass<Node, 'nullable'> => {
+  const totalCount = options.totalCount ?? true;
+  const cacheKey = `${options.name ?? ''}:${String(totalCount)}`;
+  const byNode = nodeConnectionCache.get(NodeClass);
+  const cached = byNode?.get(cacheKey);
+
+  if (cached) {
+    return cached as PierkoConnectionClass<Node, 'nullable'>;
+  }
+
+  const NodeEdge = getOrCreateNodeEdge(NodeClass);
+  const NodeConnection: PierkoConnectionClass<Node, 'nullable'> = Connection(NodeEdge, {
+    name: options.name,
+    totalCount,
+  });
+
+  if (byNode) {
+    byNode.set(cacheKey, NodeConnection);
+  } else {
+    nodeConnectionCache.set(NodeClass, new Map([[cacheKey, NodeConnection]]));
+  }
+
+  return NodeConnection;
+};
+
+export const connectionFromTuple = <Item, Count extends AnyTotalCount>(
+  [items, totalCount]: readonly [ReadonlyArray<Item>, Count],
+  args: ConnectionArguments = {},
 ) => ({ ...connectionFromArray(items, args), totalCount });
 
-export const connectionFromPromisedTuple = async <T, C extends AnyTotalCount>(
-  response: Promise<readonly [ReadonlyArray<T>, C]>,
-  args: ConnectionArgs,
+export const connectionFromPromisedTuple = async <Item, Count extends AnyTotalCount>(
+  response: Promise<readonly [ReadonlyArray<Item>, Count]>,
+  args: ConnectionArguments = {},
 ) => connectionFromTuple(await response, args);

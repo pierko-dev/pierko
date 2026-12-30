@@ -179,7 +179,7 @@ describe('discoverResolverActions', () => {
     expect(byName.get('ingest')).toMatchObject({ method: 'PUT', operation: 'mutation', path: '/ingest' });
 
     expect(byName.get('createPost')?.restBindings.map(({ field, source, wireName }) => ({ field, source, wireName }))).toEqual([
-      { field: 'organizationId', source: 'path', wireName: 'orgId' },
+      { field: 'organizationId', source: 'pathParam', wireName: 'orgId' },
       { field: 'traceId', source: 'header', wireName: 'trace-id' },
       { field: 'requestId', source: 'header', wireName: 'X-Request-Id' },
       { field: 'dryRun', source: 'query', wireName: 'dryRun' },
@@ -188,12 +188,12 @@ describe('discoverResolverActions', () => {
     ]);
 
     expect(byName.get('removePost')?.restBindings.map(({ field, source, wireName }) => ({ field, source, wireName }))).toEqual([
-      { field: 'id', source: 'path', wireName: 'id' },
+      { field: 'id', source: 'pathParam', wireName: 'id' },
       { field: 'hard', source: 'query', wireName: 'hard' },
     ]);
 
     expect(byName.get('ingest')?.restBindings.map(({ field, source, wireName }) => ({ field, source, wireName }))).toEqual([
-      { field: 'payload', source: 'full-body', wireName: 'payload' },
+      { field: 'payload', source: 'fullBody', wireName: 'payload' },
       { field: 'source', source: 'query', wireName: 'source' },
     ]);
   });

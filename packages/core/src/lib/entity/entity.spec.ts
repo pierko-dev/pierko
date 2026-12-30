@@ -11,7 +11,7 @@ import { Property } from './property.ts';
 import { WithSoftDelete, WithTimestamps, WithVersion } from './traits/index.ts';
 
 describe('Entity factory and BaseEntity', () => {
-  it('creates an entity base extending BaseEntity with Connection exposed and isPierkoEntity recognition', () => {
+  it('creates an entity base extending BaseEntity with isPierkoEntity recognition', () => {
     class Article extends Entity() {
       @Property(() => String)
       title!: string;
@@ -20,7 +20,6 @@ describe('Entity factory and BaseEntity', () => {
     const article = new Article();
 
     expect(article).toBeInstanceOf(BaseEntity);
-    expect('Connection' in Article).toBe(true);
     expect(isPierkoEntity(Article)).toBe(true);
     expect(isPierkoEntity(BaseEntity)).toBe(true);
 

@@ -1,8 +1,37 @@
 import type { BaseResolver, PierkoResolverTrait } from '../../resolver/resolver.ts';
-import type { HttpMethod, OperationType } from '../../types.ts';
+import type { HttpMethod } from '../../types.ts';
 import { createActionTrait, isPierkoAction, type PierkoActionTrait } from '../action.ts';
+import { registerActionValidator } from '../metadata.ts';
 
-const normalizePath = (path: string) => {
+declare module '../metadata.ts' {
+  interface ActionMetadataConfig {
+    path?: string;
+    method?: HttpMethod;
+  }
+}
+
+export const extractPathParams = (path?: string) =>
+  path
+    ? path
+        .split('/')
+        .flatMap((segment) => [...segment.replace(/\{[^}]*\}/g, '').matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g)])
+        .map((match) => match[1])
+        .filter((param): param is string => Boolean(param))
+    : [];
+
+registerActionValidator(({ actionName, metadata }) => {
+  const seenPathParams = new Set<string>();
+
+  for (const param of extractPathParams(metadata.path)) {
+    if (seenPathParams.has(param)) {
+      throw new Error(`Action "${actionName}" defines duplicate path parameter ":${param}" in path "${metadata.path}".`);
+    }
+
+    seenPathParams.add(param);
+  }
+});
+
+export const normalizePath = (path: string) => {
   const trimmed = path.trim();
 
   if (!trimmed || trimmed === '/') {
@@ -57,8 +86,3 @@ export const WithMethod = (method: HttpMethod) => createActionTrait({ method });
  */
 export const WithRoute = (method: HttpMethod, path: string) =>
   createActionTrait({ method, path: normalizePath(path) });
-
-/**
- * Configures the GraphQL/transport operation type (`'query'` or `'mutation'`).
- */
-export const WithOperation = (operation: OperationType) => createActionTrait({ operation });

@@ -1,12 +1,19 @@
 import { type Context as HonoContext, Hono } from 'hono';
+import type { BuildSchemaOptions } from 'type-graphql';
 
 import { normalizePierkoDefaults, type PierkoDefaultsOptions } from '../config.ts';
 import { HttpError } from '../errors.ts';
 import { discoverResolverActions, isPierkoResolver, type PierkoResolver, resolverRegistry } from '../resolver/index.ts';
 import { importFolder, resolveDefaultDir } from '../utils/index.ts';
 
-import { createGraphqlHandler } from './graphql.ts';
+import {
+  createGraphqlHandler,
+  type PierkoGraphQlArgsStyle,
+  type PierkoGraphQlInputStyle,
+} from './graphql.ts';
 import { createRestRoutes } from './routes.ts';
+
+export type { PierkoGraphQlArgsStyle, PierkoGraphQlInputStyle };
 
 export type PierkoRestErrorHandler = (error: Error, context: HonoContext) => Response | Promise<Response>;
 
@@ -28,6 +35,21 @@ export type PierkoGraphQlOptions = {
   graphiql?: boolean;
   /** Mask unexpected non-HttpError errors in GraphQL responses (default: `true`). */
   maskedErrors?: boolean;
+  /** Emit the generated GraphQL SDL schema file via TypeGraphQL's `emitSchemaFile` option. */
+  emitSchemaFile?: BuildSchemaOptions['emitSchemaFile'];
+  /**
+   * How Action `@Property` fields are exposed as GraphQL arguments (REST is unaffected):
+   * - `'mutations'` (default): mutations wrap fields in `input: <FieldName>Input!` (single `id`-only mutations stay flat), queries use flat args
+   * - `'input'`: both queries and mutations wrap fields in `input: <FieldName>Input!`
+   * - `'flat'`: all actions expose flat GraphQL args
+   * - `{ query?, mutation? }`: configure queries and mutations independently
+   */
+  inputStyle?: PierkoGraphQlInputStyle;
+  /**
+   * Lift REST path-bound fields (e.g. `:id`) out of generated GraphQL `input` objects
+   * into separate top-level GraphQL arguments (default: `false`).
+   */
+  liftPathArgs?: boolean;
 };
 
 export type PierkoRouterOptions = {
@@ -48,6 +70,8 @@ const DEFAULT_GRAPHQL_OPTIONS = {
   endpoint: '/graphql',
   graphiql: true,
   maskedErrors: true,
+  inputStyle: 'mutations' as PierkoGraphQlInputStyle,
+  liftPathArgs: false,
 } as const;
 
 const normalizePrefix = (path: string) => {
@@ -91,12 +115,15 @@ const normalizeRouterOptions = (options: PierkoRouterOptions = {}) => {
 
   const graphql =
     options.graphql === false
-      ? { ...DEFAULT_GRAPHQL_OPTIONS, enabled: false }
+      ? { ...DEFAULT_GRAPHQL_OPTIONS, enabled: false, emitSchemaFile: undefined }
       : {
           enabled: options.graphql?.enabled ?? DEFAULT_GRAPHQL_OPTIONS.enabled,
           endpoint: normalizeEndpoint(options.graphql?.endpoint ?? DEFAULT_GRAPHQL_OPTIONS.endpoint),
           graphiql: options.graphql?.graphiql ?? DEFAULT_GRAPHQL_OPTIONS.graphiql,
           maskedErrors: options.graphql?.maskedErrors ?? DEFAULT_GRAPHQL_OPTIONS.maskedErrors,
+          emitSchemaFile: options.graphql?.emitSchemaFile,
+          inputStyle: options.graphql?.inputStyle ?? DEFAULT_GRAPHQL_OPTIONS.inputStyle,
+          liftPathArgs: options.graphql?.liftPathArgs ?? DEFAULT_GRAPHQL_OPTIONS.liftPathArgs,
         };
 
   return {
@@ -154,6 +181,9 @@ export const initializeRouter = async (options: PierkoRouterOptions = {}) => {
       endpoint: graphql.endpoint,
       graphiql: graphql.graphiql,
       maskedErrors: graphql.maskedErrors,
+      emitSchemaFile: graphql.emitSchemaFile,
+      inputStyle: graphql.inputStyle,
+      liftPathArgs: graphql.liftPathArgs,
     });
 
     if (yoga) {

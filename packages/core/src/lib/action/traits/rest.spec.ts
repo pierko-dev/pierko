@@ -6,7 +6,8 @@ import { Resolver } from '../../resolver/index.ts';
 import { Action } from '../action.ts';
 import { getActionMetadata } from '../metadata.ts';
 
-import { WithBody, WithFullBody, WithHeaders, WithPathParams, WithQuery } from './rest.ts';
+import { getActionRestBinding, WithBody, WithFullBody, WithHeaders, WithPathParams, WithQuery, WithREST } from './rest.ts';
+import { getActionStatusCode } from './status-code.ts';
 
 describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, WithBody, WithFullBody)', () => {
   it('binds field lists and explicit rename mappings with kebab-case header defaults and preserved explicit casing', () => {
@@ -25,8 +26,8 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
       }
     }
 
-    expect(getActionMetadata(RestBoundAction).rest).toEqual({
-      path: { id: 'id', organizationId: 'orgId' },
+    expect(getActionRestBinding(getActionMetadata(RestBoundAction))).toEqual({
+      pathParams: { id: 'id', organizationId: 'orgId' },
       query: { dryRun: 'dryRun', expand: 'expand', pageSize: 'page_size' },
       headers: { idempotencyKey: 'idempotency-key', apiKey: 'X-API-Key' },
       body: { name: 'name', displayName: 'display_name' },
@@ -40,7 +41,73 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
       }
     }
 
-    expect(getActionMetadata(FullBodyAction).rest.fullBody).toBe('payload');
+    expect(getActionRestBinding(getActionMetadata(FullBodyAction)).fullBody).toBe('payload');
+  });
+
+  it('groups method, path, statusCode, field bindings, and setStatusCode() in a single WithREST(...) trait', () => {
+    class GroupedRestAction extends Action(
+      WithREST({
+        method: 'POST',
+        path: 'orgs/:orgId/items',
+        statusCode: 202,
+        pathParams: { organizationId: 'orgId' },
+        query: ['dryRun', 'expand'],
+        headers: ['idempotencyKey'],
+        body: { displayName: 'display_name' },
+      }),
+    ) {
+      handle() {
+        // noop
+      }
+    }
+
+    class GroupedFullBodyAction extends Action(
+      WithREST({
+        method: 'PUT',
+        path: '/:id',
+        pathParams: ['id'],
+        headers: { apiKey: 'X-API-Key' },
+        fullBody: 'payload',
+      }),
+    ) {
+      created = false;
+
+      handle() {
+        if (this.created) {
+          this.setStatusCode(201);
+        }
+      }
+    }
+
+    const groupedMeta = getActionMetadata(GroupedRestAction);
+    expect(groupedMeta).toMatchObject({
+      method: 'POST',
+      path: '/orgs/:orgId/items',
+      statusCode: 202,
+    });
+    expect(getActionRestBinding(groupedMeta)).toEqual({
+      pathParams: { organizationId: 'orgId' },
+      query: { dryRun: 'dryRun', expand: 'expand' },
+      headers: { idempotencyKey: 'idempotency-key' },
+      body: { displayName: 'display_name' },
+    });
+
+    expect(getActionMetadata(GroupedFullBodyAction)).toMatchObject({
+      method: 'PUT',
+      path: '/:id',
+    });
+    expect(getActionRestBinding(getActionMetadata(GroupedFullBodyAction))).toEqual({
+      pathParams: { id: 'id' },
+      query: {},
+      headers: { apiKey: 'X-API-Key' },
+      body: {},
+      fullBody: 'payload',
+    });
+
+    const instance = new GroupedFullBodyAction();
+    instance.created = true;
+    instance.handle();
+    expect(getActionStatusCode(instance)).toBe(201);
   });
 
   it('is restricted to Action targets at compile time', () => {

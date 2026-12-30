@@ -46,7 +46,7 @@ describe('WithResponseHeaders and WithCacheControl', () => {
         // noop
       }
     }
-    expect(getActionMetadata(PrivateNoStoreAction).responseHeaders['cache-control']).toBe(
+    expect(getActionMetadata(PrivateNoStoreAction).responseHeaders?.['cache-control']).toBe(
       'private, no-cache, no-store',
     );
 
@@ -55,7 +55,7 @@ describe('WithResponseHeaders and WithCacheControl', () => {
         // noop
       }
     }
-    expect(getActionMetadata(StringCacheAction).responseHeaders['cache-control']).toBe('no-store');
+    expect(getActionMetadata(StringCacheAction).responseHeaders?.['cache-control']).toBe('no-store');
   });
 
   it('rejects invalid WithCacheControl directives', () => {

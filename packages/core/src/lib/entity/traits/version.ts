@@ -1,9 +1,9 @@
 import { Field, Int } from 'type-graphql';
 import { VersionColumn } from 'typeorm';
 
-import { createEntityTrait } from '../entity.ts';
+import { createSystemEntityTrait } from '../entity.ts';
 
-export const WithVersion = createEntityTrait((BaseClass) => {
+export const WithVersion = createSystemEntityTrait((BaseClass) => {
   class VersionTrait extends BaseClass {
     @Field(() => Int)
     @VersionColumn()

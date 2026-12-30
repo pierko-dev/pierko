@@ -3,6 +3,8 @@ import type { StatusCode } from 'hono/utils/http-status';
 import {
   type ActionRestFieldSource,
   extractPathParams,
+  getActionProperties,
+  getActionRestBinding,
   isPierkoAction,
   type PierkoAction,
   type ResolvedActionMetadata,
@@ -14,7 +16,7 @@ import {
   normalizePierkoDefaults,
   type PierkoDefaultsOptions,
 } from '../config.ts';
-import { getProperties, type PropertyMetadata } from '../entity/property.ts';
+import type { PropertyMetadata } from '../entity/property.ts';
 import { getResolverGuards, type PierkoGuard } from '../traits/guards.ts';
 import { getResolverResponseHeaders } from '../traits/response.ts';
 import { getResolverTransports } from '../traits/transports.ts';
@@ -71,7 +73,8 @@ const resolveMethod = (
   }
 
   if (metadata.operation === 'query' || isQueryName(resolver.entityName, actionName, conventions.queryKeywords)) {
-    const hasExplicitBody = metadata.rest.fullBody !== undefined || Object.keys(metadata.rest.body).length > 0;
+    const rest = getActionRestBinding(metadata);
+    const hasExplicitBody = rest.fullBody !== undefined || Object.keys(rest.body).length > 0;
     return hasExplicitBody ? 'QUERY' : 'GET';
   }
 
@@ -117,10 +120,11 @@ const resolvePath = (
     return '/';
   }
 
+  const rest = getActionRestBinding(metadata);
   const hasIdPathField =
     fieldNames.includes('id') &&
-    EXPLICIT_REST_SOURCES.every(([key]) => !('id' in metadata.rest[key])) &&
-    metadata.rest.fullBody !== 'id';
+    EXPLICIT_REST_SOURCES.every(([key]) => !('id' in rest[key])) &&
+    rest.fullBody !== 'id';
 
   if (hasIdPathField) {
     const isSingleItemQuery =
@@ -142,23 +146,24 @@ const resolveRestBindings = (
   actionName: string,
   method: HttpMethod,
   path: string,
-  { rest }: ResolvedActionMetadata,
+  metadata: ResolvedActionMetadata,
   properties: ReadonlyArray<PropertyMetadata>,
   conventions: NormalizedPierkoConventions,
 ) => {
+  const rest = getActionRestBinding(metadata);
   const pathParams = new Set(extractPathParams(path));
-  const explicitlyMappedPathParams = new Set(Object.values(rest.path));
+  const explicitlyMappedPathParams = new Set(Object.values(rest.pathParams));
   const defaultSource = conventions.queryParamMethods.has(method) ? 'query' : 'body';
 
   return properties.map((property): ResolvedRestFieldBinding => {
     const { name } = property;
 
-    if (name in rest.path) {
-      return { field: name, source: 'path', wireName: rest.path[name], property };
+    if (name in rest.pathParams) {
+      return { field: name, source: 'pathParam', wireName: rest.pathParams[name], property };
     }
 
     if (pathParams.has(name) && !explicitlyMappedPathParams.has(name)) {
-      return { field: name, source: 'path', wireName: name, property };
+      return { field: name, source: 'pathParam', wireName: name, property };
     }
 
     const explicitSource = EXPLICIT_REST_SOURCES.find(([key]) => name in rest[key]);
@@ -168,7 +173,7 @@ const resolveRestBindings = (
     }
 
     if (rest.fullBody === name) {
-      return { field: name, source: 'full-body', wireName: name, property };
+      return { field: name, source: 'fullBody', wireName: name, property };
     }
 
     if (defaultSource === 'body' && rest.fullBody !== undefined) {
@@ -201,7 +206,7 @@ export const discoverResolverActions = (
   return Object.entries(resolverInstance)
     .filter((entry): entry is [string, PierkoAction] => isPierkoAction(entry[1]))
     .flatMap(([name, member]): Array<DiscoveredAction> => {
-      const properties = getProperties(member);
+      const properties = getActionProperties(member);
       const fieldNames = properties.map(({ name }) => name);
       const metadata = validateAction(member, { fields: fieldNames });
 
@@ -215,6 +220,12 @@ export const discoverResolverActions = (
       const transports = metadata.hasExplicitTransports
         ? metadata.transports
         : (resolverTransports ?? normalizedDefaults.transports);
+
+      if (transports.length === 0) {
+        throw new Error(
+          `Action "${ResolverClass.name}.${name}" has no enabled transports; configure defaults.transports or add WithTransports(...) (or DisabledAction).`,
+        );
+      }
 
       const method = resolveMethod(ResolverClass, name, metadata, conventions);
       const operation = resolveOperation(ResolverClass, name, method, metadata, conventions);
