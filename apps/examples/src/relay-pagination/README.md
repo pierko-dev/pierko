@@ -1,18 +1,18 @@
 # Relay Pagination & Global IDs
 
-Demonstrates Pierko's Relay Cursor Connections support over both REST and GraphQL, including auto-generated `Entity.Connection`, `ConnectionArgs`, `connectionFromArray`, `connectionFromTuple`, lazy `totalCount` thunks, `WithTotalCount('nullable' | false)`, and `toGlobalId` / `fromGlobalId`.
+Demonstrates Pierko's Relay Cursor Connections support over both REST and GraphQL, including `WithConnection(...)`, built-in `this.connectionArgs` / `this.connectionFromTuple` / `this.connectionFromArray` helpers, lazy `totalCount` thunks, `WithTotalCount('nullable' | false)`, and `toGlobalId` / `fromGlobalId`.
 
 ## What This Showcases
 
-- **`Book.Connection` (default `totalCount: true`)**: required `Int!` powered by a lazy `() => Book.count()` thunk. In GraphQL, `Book.count()` is skipped unless `totalCount` is selected!
-- **`Review.Connection` (`WithTotalCount('nullable')`)**: nullable `Int` that returns `null` when `?includeTotal=false` is passed.
-- **`ActivityEvent.Connection` (`WithTotalCount(false)`)**: omits `totalCount` completely from the GraphQL schema and REST JSON output (built with `connectionFromArray`).
+- **`Book` with `WithConnection()` (default `totalCount: true`)**: required `Int!` powered by a lazy `() => Book.count()` thunk. In GraphQL, `Book.count()` is skipped unless `totalCount` is selected!
+- **`Review` with `WithTotalCount('nullable')` & forward-only pagination**: nullable `Int` that returns `null` when `?includeTotal=false` is passed.
+- **`ActivityEvent` with `WithTotalCount(false)`**: omits `totalCount` completely from the GraphQL schema and REST JSON output (built with `this.connectionFromArray`).
 - **Global IDs**: `toGlobalId('Book', id)` and `fromGlobalId(globalId)` with type validation.
 
 ## Run
 
 ```bash
-yarn nx relay-pagination examples
+yarn nx serve examples -c relay-pagination
 ```
 
 ## Try It Out

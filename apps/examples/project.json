@@ -66,68 +66,35 @@
     },
     "serve": {
       "continuous": true,
-      "executor": "@nx/js:node",
-      "defaultConfiguration": "development",
+      "executor": "nx:run-commands",
+      "defaultConfiguration": "basic",
       "dependsOn": ["build"],
-      "options": {
-        "buildTarget": "examples:build",
-        "runBuildTargetDependencies": false
-      },
+      "options": {},
       "configurations": {
-        "development": {
-          "buildTarget": "examples:build:development"
+        "basic": {
+          "command": "node --enable-source-maps apps/examples/dist/basic/main.js"
         },
-        "production": {
-          "buildTarget": "examples:build:production"
+        "explicit-imports": {
+          "command": "node --enable-source-maps apps/examples/dist/explicit-imports/main.js"
+        },
+        "transports-and-rest": {
+          "command": "node --enable-source-maps apps/examples/dist/transports-and-rest/main.js"
+        },
+        "guards-and-errors": {
+          "command": "node --enable-source-maps apps/examples/dist/guards-and-errors/main.js"
+        },
+        "relay-pagination": {
+          "command": "node --enable-source-maps apps/examples/dist/relay-pagination/main.js"
+        },
+        "sqlite": {
+          "command": "node --enable-source-maps apps/examples/dist/sqlite/main.js"
+        },
+        "postgres": {
+          "command": "node --enable-source-maps apps/examples/dist/postgres/main.js"
+        },
+        "mysql": {
+          "command": "node --enable-source-maps apps/examples/dist/mysql/main.js"
         }
-      }
-    },
-    "basic": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/basic/main.js"
-      }
-    },
-    "explicit-imports": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/explicit-imports/main.js"
-      }
-    },
-    "transports-and-rest": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/transports-and-rest/main.js"
-      }
-    },
-    "guards-and-errors": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/guards-and-errors/main.js"
-      }
-    },
-    "relay-pagination": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/relay-pagination/main.js"
-      }
-    },
-    "sqlite": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/sqlite/main.js"
       }
     },
     "seed-sqlite": {
@@ -135,22 +102,6 @@
       "dependsOn": ["build"],
       "options": {
         "command": "node --enable-source-maps apps/examples/dist/sqlite/seed.js"
-      }
-    },
-    "postgres": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/postgres/main.js"
-      }
-    },
-    "mysql": {
-      "continuous": true,
-      "executor": "nx:run-commands",
-      "dependsOn": ["build"],
-      "options": {
-        "command": "node --enable-source-maps apps/examples/dist/mysql/main.js"
       }
     }
   }

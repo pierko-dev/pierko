@@ -5,7 +5,7 @@ Showcases fine-grained transport selection, explicit REST parameter bindings, re
 ## What This Showcases
 
 - **`WithTransports`**: dual REST + GraphQL (default), GraphQL-only (`LegacyListAction`), and REST-only (`PublishWebhookAction`).
-- **REST route & parameter bindings**: `WithPath`, `WithRoute`, `WithPathParams`, `WithQuery`, `WithHeaders`, `WithBody`, and `WithFullBody`.
+- **REST route & parameter bindings**: `WithPath`, `WithRoute`, `WithREST`, `WithFullBody`, and `PierkoInput.from(...)`.
 - **Response metadata**: `WithResponseHeaders` (Resolver + Action level), `WithCacheControl`, `WithStatusCode(202)`, and runtime `this.setStatusCode(201 | 200)`.
 - **GraphQL schema traits**: `WithDescription`, `WithDeprecated`, `WithSchemaName`, and `WithNullable`.
 - **`DisabledAction`**: excludes an action from every transport and emits a startup warning.
@@ -13,19 +13,19 @@ Showcases fine-grained transport selection, explicit REST parameter bindings, re
 ## Run
 
 ```bash
-yarn nx transports-and-rest examples
+yarn nx serve examples -c transports-and-rest
 ```
 
 ## Endpoints
 
-| Action | Transports | REST | GraphQL |
-| --- | --- | --- | --- |
-| `listArticles` | REST + GraphQL | `GET /articles?published=true` | `Query.listArticles` |
-| `getArticleBySlug` | REST + GraphQL | `GET /articles/by-slug/:articleSlug` | `Query.getArticleBySlug` (nullable) |
-| `legacyList` | GraphQL only | — | `Query.allArticlesLegacy` (deprecated) |
-| `publishWebhook` | REST only | `POST /articles/:articleId/webhook?dryRun=false` (`202`) | — |
-| `upsertArticle` | REST + GraphQL | `PUT /articles/:id` (`201` new / `200` existing) | `Mutation.upsertArticle` |
-| `experimentalExport` | Disabled | — | — |
+| Action               | Transports     | REST                                                     | GraphQL                                |
+| -------------------- | -------------- | -------------------------------------------------------- | -------------------------------------- |
+| `listArticles`       | REST + GraphQL | `GET /articles?published=true`                           | `Query.listArticles`                   |
+| `getArticleBySlug`   | REST + GraphQL | `GET /articles/by-slug/:articleSlug`                     | `Query.getArticleBySlug` (nullable)    |
+| `legacyList`         | GraphQL only   | —                                                        | `Query.allArticlesLegacy` (deprecated) |
+| `publishWebhook`     | REST only      | `POST /articles/:articleId/webhook?dryRun=false` (`202`) | —                                      |
+| `upsertArticle`      | REST + GraphQL | `PUT /articles/:id` (`201` new / `200` existing)         | `Mutation.upsertArticle`               |
+| `experimentalExport` | Disabled       | —                                                        | —                                      |
 
 ## Try It Out
 

@@ -1,35 +1,10 @@
-import { Action, NotFoundError, Property } from 'pierko';
-import { Float, Int } from 'type-graphql';
+import { Action, NotFoundError, WithFields } from 'pierko';
 
 import { User } from '../../../entities/user.js';
 import { Address } from '../../../objects/address.js';
 import { users } from '../../../store/users.js';
 
-export class UpdateUserAction extends Action.Returning(() => User) {
-  @Property(() => String)
-  id!: string;
-
-  @Property(() => String, { nullable: true })
-  name?: string | null;
-
-  @Property(() => Int, { nullable: true })
-  age?: number | null;
-
-  @Property(() => Float, { nullable: true })
-  rating?: number | null;
-
-  @Property(() => Boolean, { nullable: true })
-  active?: boolean | null;
-
-  @Property(() => [String], { nullable: true })
-  tags?: Array<string> | null;
-
-  @Property(() => String, { nullable: true })
-  bio?: string | null;
-
-  @Property(() => Address, { nullable: true })
-  address?: Address | null;
-
+export class UpdateUserAction extends Action.Returning(() => User, WithFields(User, { omit: ['joinedAt'], partial: true })) {
   handle() {
     const user = users.get(this.id);
 

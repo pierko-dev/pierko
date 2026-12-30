@@ -15,7 +15,7 @@ Demonstrates Pierko's 3-tier guard chain (Global -> Resolver -> Action), built-i
 ## Run
 
 ```bash
-yarn nx guards-and-errors examples
+yarn nx serve examples -c guards-and-errors
 ```
 
 ## Try It Out

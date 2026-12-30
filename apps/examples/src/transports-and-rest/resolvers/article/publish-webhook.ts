@@ -1,38 +1,31 @@
-import {
-  Action,
-  NotFoundError,
-  Property,
-  WithBody,
-  WithHeaders,
-  WithPathParams,
-  WithQuery,
-  WithResponseHeaders,
-  WithRoute,
-  WithStatusCode,
-  WithTransports,
-} from 'pierko';
+import { Action, NotFoundError, Property, WithREST, WithResponseHeaders, WithTransports } from 'pierko';
 
 import { WebhookAck } from '../../objects/article.js';
 import { articles } from '../../store/articles.js';
 
 /**
- * REST-only webhook endpoint demonstrating every REST binding trait together:
- * - `WithPathParams` (`articleId` -> `id`)
- * - `WithQuery` (`dryRun`)
- * - `WithHeaders` (`idempotencyKey` -> `idempotency-key`, `event` -> `x-webhook-event`)
- * - `WithBody` (`note`)
- * - `WithStatusCode(202)` + `WithResponseHeaders`
+ * REST-only webhook endpoint demonstrating `WithREST(...)` combining route, status code,
+ * and path/query/header/body bindings in one trait:
+ * - `method` + `path`: `POST /:articleId/webhook`
+ * - `statusCode`: `202`
+ * - `pathParams`: `id` -> `articleId`
+ * - `query`: `dryRun`
+ * - `headers`: `idempotencyKey` -> `idempotency-key`, `event` -> `x-webhook-event`
+ * - `body`: `note`
+ * - `WithResponseHeaders`
  */
 export class PublishWebhookAction extends Action.Returning(
   () => WebhookAck,
   WithTransports('rest'),
-  WithRoute('POST', '/:articleId/webhook'),
-  WithPathParams({ id: 'articleId' }),
-  WithQuery('dryRun'),
-  WithHeaders('idempotencyKey'),
-  WithHeaders({ event: 'x-webhook-event' }),
-  WithBody('note'),
-  WithStatusCode(202),
+  WithREST({
+    method: 'POST',
+    path: '/:articleId/webhook',
+    statusCode: 202,
+    pathParams: { id: 'articleId' },
+    query: ['dryRun'],
+    headers: { idempotencyKey: 'idempotency-key', event: 'x-webhook-event' },
+    body: ['note'],
+  }),
   WithResponseHeaders({ 'x-webhook-handled': 'true' }),
 ) {
   @Property(() => String)

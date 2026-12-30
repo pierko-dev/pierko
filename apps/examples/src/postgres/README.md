@@ -15,7 +15,7 @@ docker compose -f apps/examples/docker-compose.yml up -d postgres
 ## Run
 
 ```bash
-yarn nx postgres examples
+yarn nx serve examples -c postgres
 ```
 
 ## Try It Out

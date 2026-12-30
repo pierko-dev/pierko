@@ -1,10 +1,11 @@
 import { Action, NotFoundError, Property } from 'pierko';
+import { ID } from 'type-graphql';
 
 import { User } from '../../../entities/user.js';
 import { users } from '../../../store/users.js';
 
 export class GetUserAction extends Action.Returning(() => User) {
-  @Property(() => String)
+  @Property(() => ID)
   id!: string;
 
   handle() {

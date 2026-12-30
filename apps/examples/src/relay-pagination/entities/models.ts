@@ -2,7 +2,8 @@ import { Entity, Property, WithTimestamps, WithTotalCount } from 'pierko';
 import { Int } from 'type-graphql';
 
 /**
- * Default Relay Connection: `Book.Connection` exposes a required `totalCount: Int!`.
+ * Default Relay connection behavior: actions returning `Book` with `WithConnection()`
+ * expose a required `totalCount: Int!`.
  */
 export class Book extends Entity(WithTimestamps) {
   @Property(() => String)
@@ -16,7 +17,8 @@ export class Book extends Entity(WithTimestamps) {
 }
 
 /**
- * Nullable `totalCount`: `Review.Connection` exposes `totalCount: Int` (can be omitted / null).
+ * Uses `WithTotalCount('nullable')` so actions returning `Review` with `WithConnection()`
+ * expose a nullable `totalCount: Int` by default (can be omitted / null).
  */
 export class Review extends Entity(WithTimestamps, WithTotalCount('nullable')) {
   @Property(() => String)
@@ -30,7 +32,8 @@ export class Review extends Entity(WithTimestamps, WithTotalCount('nullable')) {
 }
 
 /**
- * Stream/feed connection without `totalCount`: `ActivityEvent.Connection` omits `totalCount` entirely.
+ * Uses `WithTotalCount(false)` for stream/feed data so actions returning `ActivityEvent`
+ * with `WithConnection()` omit `totalCount` by default.
  */
 export class ActivityEvent extends Entity(WithTimestamps, WithTotalCount(false)) {
   @Property(() => String)
