@@ -1,16 +1,15 @@
-import { Action, Property, WithDescription, WithFullBody, WithRoute } from 'pierko';
+import { Action, Property, WithDescription, WithREST } from 'pierko';
 
 import { Article, ArticlePayload } from '../../objects/article.js';
 import { articles } from '../../store/articles.js';
 
 /**
- * Demonstrates `WithFullBody` (mapping the entire JSON request body into `payload`)
- * and runtime `this.setStatusCode(...)` (201 when created, 200 when updated).
+ * Demonstrates `WithREST` (route, `fullBody` mapping the entire JSON request body into `payload`,
+ * and runtime `this.setStatusCode(...)` returning 201 on create and 200 on update).
  */
 export class UpsertArticleAction extends Action.Returning(
   () => Article,
-  WithRoute('PUT', '/:id'),
-  WithFullBody('payload'),
+  WithREST({ method: 'PUT', path: '/:id', fullBody: 'payload' }),
   WithDescription('Creates or replaces an article, returning 201 on create and 200 on update.'),
 ) {
   @Property(() => String)

@@ -1,17 +1,14 @@
 import {
   Action,
   BadRequestError,
-  type ConnectionArgs,
-  connectionFromArray,
-  connectionFromTuple,
   fromGlobalId,
   NotFoundError,
   PierkoObject,
   Property,
   toGlobalId,
+  WithConnection,
   WithPath,
 } from 'pierko';
-import { Int } from 'type-graphql';
 
 import { ActivityEvent, Book, Review } from '../../entities/models.js';
 
@@ -23,46 +20,21 @@ export class GlobalIdPayload extends PierkoObject {
   globalId!: string;
 }
 
-const buildConnectionArgs = (input: {
-  first?: number | null;
-  after?: string | null;
-  last?: number | null;
-  before?: string | null;
-}): ConnectionArgs => ({
-  ...(input.first != null ? { first: input.first } : {}),
-  ...(input.after != null ? { after: input.after } : {}),
-  ...(input.last != null ? { last: input.last } : {}),
-  ...(input.before != null ? { before: input.before } : {}),
-});
-
 /**
- * Returns `Book.Connection` with a lazy `totalCount` thunk.
+ * Returns a `BookConnection` with a lazy `totalCount` thunk.
  * In GraphQL, `Book.count()` is ONLY executed when the client selects `totalCount`.
  * In REST, Pierko automatically awaits the thunk before serializing JSON.
  */
-export class ListBooksAction extends Action.Returning(() => Book.Connection) {
-  @Property(() => Int, { nullable: true })
-  first?: number | null;
-
-  @Property(() => String, { nullable: true })
-  after?: string | null;
-
-  @Property(() => Int, { nullable: true })
-  last?: number | null;
-
-  @Property(() => String, { nullable: true })
-  before?: string | null;
-
+export class ListBooksAction extends Action.Returning(() => Book, WithConnection()) {
   async handle() {
     const books = await Book.find({ order: { year: 'ASC' } });
-    const args = buildConnectionArgs(this);
 
     const lazyTotalCount = async () => {
       console.log('[relay-pagination] Executing lazy Book.count() thunk');
       return Book.count();
     };
 
-    return Book.Connection.create(connectionFromTuple([books, lazyTotalCount], args));
+    return this.connectionFromTuple([books, lazyTotalCount]);
   }
 }
 
@@ -106,41 +78,31 @@ export class GetBookByGlobalIdAction extends Action.Returning(() => Book, WithPa
  * Uses `WithTotalCount('nullable')`: `totalCount` is computed only when `includeTotal` is true,
  * otherwise `null` is returned without running a count query.
  */
-export class ListReviewsAction extends Action.Returning(() => Review.Connection) {
-  @Property(() => Int, { nullable: true })
-  first?: number | null;
-
-  @Property(() => String, { nullable: true })
-  after?: string | null;
-
+export class ListReviewsAction extends Action.Returning(
+  () => Review,
+  WithConnection({ pagination: { direction: 'forward' } }),
+) {
   @Property(() => Boolean, { defaultValue: true })
   includeTotal!: boolean;
 
   async handle() {
     const reviews = await Review.find({ order: { createdAt: 'ASC' } });
-    const args = buildConnectionArgs(this);
 
-    return Review.Connection.create(
-      connectionFromTuple([reviews, this.includeTotal ? () => Review.count() : null], args),
-    );
+    return this.connectionFromTuple([reviews, this.includeTotal ? () => Review.count() : null]);
   }
 }
 
 /**
- * Uses `WithTotalCount(false)` and `connectionFromArray`: `totalCount` is omitted from
+ * Uses `WithTotalCount(false)` and `this.connectionFromArray`: `totalCount` is omitted from
  * both the GraphQL schema and REST JSON responses.
  */
-export class ListActivityEventsAction extends Action.Returning(() => ActivityEvent.Connection) {
-  @Property(() => Int, { nullable: true })
-  first?: number | null;
-
-  @Property(() => String, { nullable: true })
-  after?: string | null;
-
+export class ListActivityEventsAction extends Action.Returning(
+  () => ActivityEvent,
+  WithConnection({ pagination: { direction: 'forward' } }),
+) {
   async handle() {
     const events = await ActivityEvent.find({ order: { createdAt: 'DESC' } });
-    const args = buildConnectionArgs(this);
 
-    return ActivityEvent.Connection.create(connectionFromArray(events, args));
+    return this.connectionFromArray(events);
   }
 }

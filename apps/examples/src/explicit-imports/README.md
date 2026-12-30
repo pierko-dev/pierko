@@ -15,19 +15,19 @@ Demonstrates opting out of folder scanning by passing explicit `db.entities` and
 ## Run
 
 ```bash
-yarn nx explicit-imports examples
+yarn nx serve examples -c explicit-imports
 ```
 
 ## Endpoints
 
-| Action | REST | GraphQL |
-| --- | --- | --- |
-| `fetchTasks` | `GET /api/v1/task?includeArchived=true` | `Query.fetchTasks` |
-| `searchTasks` | `GET /api/v1/task/search?q=...` | `Query.searchTasks(q: String!)` |
-| `fetchTask` | `GET /api/v1/task/by-id?id=...` | `Query.fetchTask(id: String!)` |
-| `addTask` | `POST /api/v1/task` (`201`) | `Mutation.addTask(title: String!)` |
-| `replaceTask` | `PUT /api/v1/task/:id` | `Mutation.replaceTask(id: String!, title: String!, done: Boolean)` |
-| `archiveTask` | `POST /api/v1/task/:id/archive` | `Mutation.archiveTask(id: String!)` |
+| Action        | REST                                    | GraphQL                                                            |
+| ------------- | --------------------------------------- | ------------------------------------------------------------------ |
+| `fetchTasks`  | `GET /api/v1/task?includeArchived=true` | `Query.fetchTasks`                                                 |
+| `searchTasks` | `GET /api/v1/task/search?q=...`         | `Query.searchTasks(q: String!)`                                    |
+| `fetchTask`   | `GET /api/v1/task/by-id?id=...`         | `Query.fetchTask(id: String!)`                                     |
+| `addTask`     | `POST /api/v1/task` (`201`)             | `Mutation.addTask(title: String!)`                                 |
+| `replaceTask` | `PUT /api/v1/task/:id`                  | `Mutation.replaceTask(id: String!, title: String!, done: Boolean)` |
+| `archiveTask` | `POST /api/v1/task/:id/archive`         | `Mutation.archiveTask(id: String!)`                                |
 
 ## Try It Out
 

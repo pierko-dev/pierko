@@ -1,3 +1,5 @@
+![Pierko — The lightweight Node.js framework that gets out of your way.](./apps/docs/public/og.png)
+
 # Pierko
 
 > The lightweight Node.js framework that gets out of your way.
@@ -32,9 +34,9 @@ yarn nx typecheck pierko
 yarn nx lint pierko
 yarn nx test pierko
 
-# Example apps (default: basic; see apps/examples/README.md for all targets)
+# Example apps (default: basic; see apps/examples/README.md for all configurations)
 yarn nx serve examples
-yarn nx sqlite examples
+yarn nx serve examples -c sqlite
 yarn nx build examples
 
 # Documentation site

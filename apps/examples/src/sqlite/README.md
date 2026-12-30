@@ -14,7 +14,7 @@ Runnable out of the box using pre-seeded SQLite databases (`data/app.sqlite` and
 ## Run
 
 ```bash
-yarn nx sqlite examples
+yarn nx serve examples -c sqlite
 ```
 
 To reset and regenerate the pre-seeded `.sqlite` files under `apps/examples/src/sqlite/data/`:

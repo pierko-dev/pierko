@@ -13,21 +13,21 @@ A zero-configuration Pierko application calling `await pierko()` with no argumen
 ```bash
 yarn nx serve examples
 # or explicitly:
-yarn nx basic examples
+yarn nx serve examples -c basic
 ```
 
 Server starts on `http://localhost:3000` (override with `PORT=...`).
 
 ## Endpoints
 
-| Resolver | Action | REST | GraphQL |
-| --- | --- | --- | --- |
-| `HealthResolver` | `getHealth` | `GET /health` | `Query.getHealth` |
-| `UserResolver` | `listUsers` | `GET /user?search=...` | `Query.listUsers(search: String)` |
-| `UserResolver` | `getUser` | `GET /user/:id` | `Query.getUser(id: String!)` |
-| `UserResolver` | `createUser` | `POST /user` (`201`) | `Mutation.createUser(...)` |
-| `UserResolver` | `updateUser` | `PATCH /user/:id` | `Mutation.updateUser(...)` |
-| `UserResolver` | `deleteUser` | `DELETE /user/:id` (`204`) | `Mutation.deleteUser(id: String!)` |
+| Resolver         | Action       | REST                       | GraphQL                            |
+| ---------------- | ------------ | -------------------------- | ---------------------------------- |
+| `HealthResolver` | `getHealth`  | `GET /health`              | `Query.getHealth`                  |
+| `UserResolver`   | `listUsers`  | `GET /user?search=...`     | `Query.listUsers(search: String)`              |
+| `UserResolver`   | `getUser`    | `GET /user/:id`            | `Query.getUser(id: ID!)`                       |
+| `UserResolver`   | `createUser` | `POST /user` (`201`)       | `Mutation.createUser(input: CreateUserInput!)` |
+| `UserResolver`   | `updateUser` | `PATCH /user/:id`          | `Mutation.updateUser(input: UpdateUserInput!)` |
+| `UserResolver`   | `deleteUser` | `DELETE /user/:id` (`204`) | `Mutation.deleteUser(id: ID!)`                 |
 
 ## Try It Out
 

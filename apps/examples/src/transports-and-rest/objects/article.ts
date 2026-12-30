@@ -1,4 +1,4 @@
-import { PierkoObject, Property } from 'pierko';
+import { PierkoInput, PierkoObject, Property } from 'pierko';
 
 export class Article extends PierkoObject {
   @Property(() => String)
@@ -17,19 +17,7 @@ export class Article extends PierkoObject {
   published!: boolean;
 }
 
-export class ArticlePayload extends PierkoObject {
-  @Property(() => String)
-  slug!: string;
-
-  @Property(() => String)
-  title!: string;
-
-  @Property(() => String)
-  body!: string;
-
-  @Property(() => Boolean, { defaultValue: false })
-  published!: boolean;
-}
+export class ArticlePayload extends PierkoInput.from(Article, { omit: ['id'] }) {}
 
 export class WebhookAck extends PierkoObject {
   @Property(() => Boolean)

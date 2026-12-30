@@ -15,7 +15,7 @@ docker compose -f apps/examples/docker-compose.yml up -d mysql
 ## Run
 
 ```bash
-yarn nx mysql examples
+yarn nx serve examples -c mysql
 ```
 
 ## Try It Out

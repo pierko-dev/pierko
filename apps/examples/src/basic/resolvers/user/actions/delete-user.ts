@@ -1,9 +1,10 @@
 import { Action, NotFoundError, Property } from 'pierko';
+import { ID } from 'type-graphql';
 
 import { users } from '../../../store/users.js';
 
 export class DeleteUserAction extends Action() {
-  @Property(() => String)
+  @Property(() => ID)
   id!: string;
 
   handle() {
