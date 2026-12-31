@@ -4,12 +4,6 @@
 
 This is an Nx monorepo managed with Yarn 4.
 
-- Always run tasks through `yarn nx` rather than invoking raw `tsc`, `vitest`, or `oxlint`:
-  - `yarn nx run-many -t build typecheck lint test`
-  - `yarn nx test pierko`
-  - `yarn nx build pierko`
-  - `yarn nx typecheck pierko`
-  - `yarn nx lint pierko`
 - **Use Nx generators for workspace scaffolding and refactors.** When creating, moving, renaming, or removing apps and packages, use the built-in Nx generators or their shorthands (e.g. `yarn nx g mv` / `@nx/workspace:move`, `yarn nx g rm` / `@nx/workspace:remove`, etc.) instead of manually moving folders and hand-editing config files.
 
 ## TypeScript & Code Style
