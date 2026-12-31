@@ -37,12 +37,12 @@ curl "http://localhost:3000/review?first=2&includeTotal=true"
 # Stream connection with totalCount disabled completely
 curl "http://localhost:3000/activity-event?first=2"
 
-# GraphQL: omit `totalCount` and watch the server logs — Book.count() is NOT called!
+# GraphQL: omit `totalCount` and watch the server logs - Book.count() is NOT called!
 curl -X POST http://localhost:3000/graphql \
   -H 'content-type: application/json' \
   -d '{"query":"{ listBooks(first: 2) { pageInfo { hasNextPage endCursor } edges { cursor node { id title year } } } }"}'
 
-# GraphQL: now select `totalCount` — Book.count() runs lazily
+# GraphQL: now select `totalCount` - Book.count() runs lazily
 curl -X POST http://localhost:3000/graphql \
   -H 'content-type: application/json' \
   -d '{"query":"{ listBooks(first: 2) { totalCount edges { node { title } } } listReviews(includeTotal: false) { totalCount edges { node { bookTitle rating } } } listActivityEvents(first: 2) { edges { node { kind summary } } } }"}'

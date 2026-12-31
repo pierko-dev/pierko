@@ -91,13 +91,13 @@ describe('Action factory', () => {
       id!: string;
 
       async handle() {
-        return makeUser(this.id, 'Pat');
+        return makeUser(this.id, 'Sam');
       }
     }
 
     class ListUsersAction extends Action(() => [User], WithMethod('GET')) {
       async handle() {
-        return [makeUser('1', 'Pat')];
+        return [makeUser('1', 'Sam')];
       }
     }
 
@@ -147,7 +147,7 @@ describe('Action factory', () => {
       id!: string;
 
       async handle() {
-        return this.id === '1' ? makeUser('1', 'Pat') : null;
+        return this.id === '1' ? makeUser('1', 'Sam') : null;
       }
     }
 
@@ -175,7 +175,7 @@ describe('Action factory', () => {
           this.setStatusCode(201);
         }
 
-        return makeUser(this.id, 'Pat');
+        return makeUser(this.id, 'Sam');
       }
     }
 
@@ -195,7 +195,7 @@ describe('Action factory', () => {
     class BadRuntimeStatusAction extends Action(() => User, WithStatusCode()) {
       async handle() {
         this.setStatusCode(204);
-        return makeUser('1', 'Pat');
+        return makeUser('1', 'Sam');
       }
     }
 

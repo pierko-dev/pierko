@@ -78,9 +78,9 @@ export const WithGraphQL = <const Options extends WithGraphQLOptions = Record<ne
 /**
  * Overrides GraphQL argument style for this Action (REST bindings are unaffected)
  * and automatically opts the action into the `'graphql'` transport:
- * - `WithGraphQLInput()` — wraps `@Property` fields into a single `input: <FieldName>Input!` argument.
- * - `WithGraphQLInput(false)` — exposes `@Property` fields as flat GraphQL arguments (opts out of global `'mutations'` / `'input'` defaults).
- * - `WithGraphQLInput({ name, argName, separate, nullable })` — customizes the generated input type or lifts specific/path args outside `input`.
+ * - `WithGraphQLInput()` - wraps `@Property` fields into a single `input: <FieldName>Input!` argument.
+ * - `WithGraphQLInput(false)` - exposes `@Property` fields as flat GraphQL arguments (opts out of global `'mutations'` / `'input'` defaults).
+ * - `WithGraphQLInput({ name, argName, separate, nullable })` - customizes the generated input type or lifts specific/path args outside `input`.
  */
 export const WithGraphQLInput = (options: ActionGraphQLInputConfig = {}) =>
   createActionTrait((current) => ({

@@ -1,0 +1,127 @@
+---
+title: Guards & Error Handling
+description: Protect endpoints and return consistent errors across transports.
+---
+
+## Guards
+
+Guards are transport-agnostic async functions that run **after** input hydration and **before** `handle()` on both REST and GraphQL. <br/>
+You can attach them globally (`defaults.guards`), per resolver, or per action (`WithGuards(...)`).
+
+### Guard Signature & Context
+
+```ts
+import { type PierkoGuard, UnauthorizedError } from 'pierko';
+
+export const requireAuth: PierkoGuard = ({ request }) => {
+  if (!request?.headers.get('authorization')) {
+    throw new UnauthorizedError('Missing Authorization header');
+  }
+};
+
+export const requireEuRegion: PierkoGuard = ({ action }) => {
+  // `action` is the already-hydrated action instance
+  return (action as { region?: string }).region === 'eu';
+};
+```
+
+Every guard receives a `GuardContext`.
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `action` | `BaseAction<unknown>` | Hydrated action instance with parsed `@Property` input fields. |
+| `actionName` | `string` | Action member name on the resolver. |
+| `resolverName` | `string` | Name of the owning resolver class. |
+| `transport` | `'rest' \| 'graphql'` | Active transport executing the action. |
+| `request` | `Request \| undefined` | Incoming [Fetch API `Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) (headers, URL, etc.). |
+
+### Execution Order & Outcomes
+
+Guards execute sequentially in order:
+
+1. Global `defaults.guards`
+2. Resolver `WithGuards(...)` (in declaration order along the prototype chain)
+3. Action `WithGuards(...)` (in declaration order)
+
+- Returning `true` or `void` (`undefined`) allows execution to continue.
+- Returning `false` aborts immediately and throws `ForbiddenError` (`403`).
+- Throwing any error (such as `UnauthorizedError` or `ForbiddenError`) aborts immediately and propagates to the active transport's error formatter.
+
+```ts
+import { Action, Property, Resolver, WithGuards } from 'pierko';
+
+export class DeleteProjectAction extends Action(WithGuards(requireProjectOwner)) {
+  @Property(() => String)
+  id!: string;
+
+  async handle() {
+    // delete project
+  }
+}
+
+export class ProjectResolver extends Resolver(() => Project, WithGuards(requireAuth)) {
+  deleteProject = DeleteProjectAction;
+}
+```
+
+## HTTP & Domain Errors
+
+Pierko exports a hierarchy of structured `HttpError` classes that work identically across REST and GraphQL.
+
+| Class | Status Code | Default `code` |
+| --- | --- | --- |
+| `HttpError(statusCode, message, options?)` | Custom | Optional |
+| `BadRequestError(message?, options?)` | `400` | `'BAD_REQUEST'` |
+| `UnauthorizedError(message?, options?)` | `401` | `'UNAUTHORIZED'` |
+| `ForbiddenError(message?, options?)` | `403` | `'FORBIDDEN'` |
+| `NotFoundError(message?, options?)` | `404` | `'NOT_FOUND'` |
+| `ConflictError(message?, options?)` | `409` | `'CONFLICT'` |
+| `UnprocessableEntityError(message?, options?)` | `422` | `'UNPROCESSABLE_ENTITY'` |
+
+Each constructor accepts optional `{ code?, details?, cause? }`.
+
+```ts
+import { ConflictError } from 'pierko';
+
+throw new ConflictError('Email is already registered', {
+  code: 'EMAIL_TAKEN',
+  details: { field: 'email' },
+});
+```
+
+### REST Error Format
+
+By default, Pierko's Hono error handler formats `HttpError` instances as JSON with their `statusCode`.
+
+```json
+{
+  "error": "Email is already registered",
+  "code": "EMAIL_TAKEN",
+  "details": { "field": "email" }
+}
+```
+
+- Validation failures from `@Property` hydration return `400` with `code: "VALIDATION_ERROR"` and `details: Array<{ field: string; message: string }>`.
+- Unexpected non-`HttpError` exceptions return `500` with `{ "error": "Internal Server Error" }`.
+- Override REST error formatting globally with `router.rest.onError(error, honoContext)`.
+
+### GraphQL Error Format
+
+When an `HttpError` is thrown inside a GraphQL guard, hydration step, or `handle()`, Pierko converts it into a `GraphQLError` whose `extensions` preserve the structured metadata.
+
+```json
+{
+  "errors": [
+    {
+      "message": "Email is already registered",
+      "extensions": {
+        "code": "EMAIL_TAKEN",
+        "statusCode": 409,
+        "details": { "field": "email" }
+      }
+    }
+  ]
+}
+```
+
+Unexpected non-`HttpError` errors are masked by GraphQL Yoga when `router.graphql.maskedErrors` is `true` (the default).

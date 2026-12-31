@@ -89,7 +89,7 @@ describe('hydrateAction', () => {
     }
 
     const hydrated = hydrateAction(CreateProfileAction, {
-      name: 'Pat',
+      name: 'Sam',
       age: '32',
       active: 'true',
       joinedAt: '2026-01-15T10:00:00.000Z',
@@ -99,7 +99,7 @@ describe('hydrateAction', () => {
       address: { city: 'Bratislava', zip: '81101' },
     });
 
-    expect(hydrated.name).toBe('Pat');
+    expect(hydrated.name).toBe('Sam');
     expect(hydrated.age).toBe(32);
     expect(hydrated.active).toBe(true);
     expect(hydrated.joinedAt).toBeInstanceOf(Date);

@@ -1,4 +1,4 @@
-![Pierko — The lightweight Node.js framework that gets out of your way.](./apps/docs/public/og.png)
+![Pierko - The lightweight Node.js framework that gets out of your way.](./apps/docs/public/og.png)
 
 # Pierko
 
@@ -8,13 +8,13 @@ Pierko is a TypeScript-first Node.js backend framework built on **Hono**, **Grap
 
 ## Monorepo Layout
 
-- [`packages/core`](./packages/core) — Core `pierko` package (entities, actions, traits, resolvers, REST & GraphQL routers, Relay pagination, database integration).
-- [`apps/docs`](./apps/docs) — Documentation site (React Router + Fumadocs).
-- [`apps/examples`](./apps/examples) — Standalone runnable examples covering zero-config discovery, explicit imports, REST/GraphQL transports, guards & errors, Relay pagination, SQLite, PostgreSQL, and MySQL.
+- [`packages/core`](./packages/core) - Core `pierko` package (entities, actions, traits, resolvers, REST & GraphQL routers, Relay pagination, database integration).
+- [`apps/docs`](./apps/docs) - Documentation site (React Router + Fumadocs).
+- [`apps/examples`](./apps/examples) - Standalone runnable examples covering zero-config discovery, explicit imports, REST/GraphQL transports, guards & errors, Relay pagination, SQLite, PostgreSQL, and MySQL.
 
 ## Examples
 
-Browse [`apps/examples`](./apps/examples/README.md) to explore standalone Pierko apps for every major feature, or start the basic example right away:
+Browse [`apps/examples`](./apps/examples/README.md) to explore standalone Pierko apps for every major feature, or start the basic example right away.
 
 ```bash
 yarn nx serve examples
@@ -22,7 +22,7 @@ yarn nx serve examples
 
 ## Common Commands
 
-This workspace uses Nx and Yarn 4:
+This workspace uses Nx and Yarn 4.
 
 ```bash
 # Run full verification across projects

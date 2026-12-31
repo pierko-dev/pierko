@@ -1,0 +1,90 @@
+---
+title: Introduction
+---
+
+import { Database, FolderTree, Rocket, Terminal } from 'lucide-react';
+
+**Pierko** is a lightweight, TypeScript-first Node.js framework built on **Hono**, **GraphQL Yoga**, and **TypeORM**. It lets you model entities, actions, and resolvers once and expose them cleanly over both **REST** and **GraphQL**.
+
+Named after the Slovak word for *feather*, Pierko is designed to stay light and get out of your way.
+
+## Why Pierko?
+
+Modern Node.js backends often duplicate validation, routing, authorization, serialization, and schema definitions across REST and GraphQL layers. Pierko keeps your application code concise and strongly typed around a few composable primitives:
+
+- **Entities, Objects & Inputs** - TypeORM-backed domain models (`Entity(...traits)`) with automatic UUID primary keys, Relay `Node` support, and driver-aware SQL column types, alongside response DTOs (`PierkoObject`) and request-only input types (`PierkoInput` / `PierkoInput.from`).
+- **Actions & Traits** - Single-responsibility handlers built with `Action(() => Type, ...traits)` (or void `Action(...traits)`), `@Property`-typed flat input fields (or entity-derived fields via `WithFields(...)`) with automatic hydration and validation, and composable traits for routes, `WithREST(...)`, `WithGraphQL(...)`, `WithConnection(...)`, guards, response headers, and schema metadata.
+- **Resolvers & Conventions** - Resource containers (`Resolver(() => Entity, ...traits)`) that group related actions and automatically infer HTTP methods, paths, and GraphQL queries/mutations from action names.
+- **Dual Transports** - Every action is exposed on both REST (via Hono) and GraphQL (via GraphQL Yoga) by default, with automatic additive opt-in from `WithREST(...)` / `WithGraphQL(...)` and explicit overrides via `WithTransports(...)`.
+- **Guards, Errors & Relay** - Transport-agnostic authorization guards (`WithGuards`), structured HTTP/GraphQL errors (`NotFoundError`, `BadRequestError`, etc.), and first-class Relay cursor pagination with lazy `totalCount`.
+
+## At a Glance
+
+```ts
+import { Action, Entity, NotFoundError, pierko, Property, Resolver, WithStatusCode, WithTimestamps } from 'pierko';
+
+export class User extends Entity(WithTimestamps) {
+  @Property(() => String)
+  name!: string;
+}
+
+export class GetUserAction extends Action(() => User) {
+  @Property(() => String)
+  id!: string;
+
+  async handle() {
+    const user = await User.findOneBy({ id: this.id });
+
+    if (!user) {
+      throw new NotFoundError(`User "${this.id}" not found`);
+    }
+
+    return user;
+  }
+}
+
+export class CreateUserAction extends Action(() => User, WithStatusCode(201)) {
+  @Property(() => String)
+  name!: string;
+
+  async handle() {
+    return User.create({ name: this.name }).save();
+  }
+}
+
+export class UserResolver extends Resolver(() => User) {
+  getUser = GetUserAction; //       REST: GET /user/:id | GraphQL: query getUser(id: String!): User!
+  createUser = CreateUserAction; // REST: POST /user    | GraphQL: mutation createUser(input: CreateUserInput!): User!
+}
+
+await pierko();
+```
+
+## Next Steps
+
+<Cards>
+  <Card
+    icon={<Rocket />}
+    title="Getting Started"
+    description="Go from zero to a working REST and GraphQL API in minutes."
+    href="/docs/getting-started"
+  />
+  <Card
+    icon={<FolderTree />}
+    title="Project Structure & Services"
+    description="How to structure your app and share business logic."
+    href="/docs/project-structure-and-services"
+  />
+  <Card
+    icon={<Database />}
+    title="Entities, Objects & Properties"
+    description="Model persisted entities, inputs, and response types from a single decorator."
+    href="/docs/entities-objects-and-properties"
+  />
+  <Card
+    icon={<Terminal />}
+    title="Examples"
+    description="Standalone, runnable apps showcasing Pierko in practice."
+    href="/docs/examples"
+  />
+</Cards>

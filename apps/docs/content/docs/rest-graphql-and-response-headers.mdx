@@ -1,0 +1,184 @@
+---
+title: REST, GraphQL & Response Headers
+description: Control how your API is exposed over HTTP and GraphQL.
+---
+
+By default, every Pierko action is exposed on **both REST and GraphQL** from the same class definition. You can enable, disable, or tune each transport globally, per resolver, or per action.
+
+## Controlling Transports
+
+### Automatic Transport Opt-In (`WithREST`, `WithGraphQL`, & Shorthand Traits)
+
+Transport-specific traits automatically add their transport to an Action (or Resolver) **additively**:
+
+- **Adds `'rest'`:** `WithREST(options?)`, `WithRoute`, `WithMethod`, `WithPath` (on Actions and Resolvers), `WithStatusCode`, `WithPathParams`, `WithQuery`, `WithHeaders`, `WithBody`, and `WithFullBody`.
+- **Adds `'graphql'`:** `WithGraphQL(options?)`, `WithOperation`, `WithGraphQLInput`, `WithSchemaName`, and `WithDefaultValue`.
+- **Transport-agnostic traits** (`WithNullable`, `WithConnection`, `WithDescription`, `WithDeprecated`, `WithFields`, `WithGuards`, `WithResponseHeaders`, `WithCacheControl`) do not modify enabled transports.
+
+<Callout type="info">
+  Transport-specific traits are **additive** - they add their transport, never remove another. Under the default `defaults.transports: ['rest', 'graphql']`, adding `WithREST(...)` or `WithGraphQL(...)` alone still exposes the action on both transports. Pair it with `WithTransports('rest')` or `WithTransports('graphql')` when you want to restrict an action to a single transport, or set `defaults.transports: []` to opt in per action.
+</Callout>
+
+When `defaults.transports` is `[]` (opt-in mode), attaching `WithREST(...)` or `WithGraphQL(...)` is all you need - no `WithTransports(...)` required.
+
+```ts
+import { Action, WithGraphQL, WithREST } from 'pierko';
+
+export class HealthAction extends Action(WithREST({ method: 'GET', path: '/health' })) {
+  handle() {
+    // Automatically opted into 'rest' when defaults.transports is []
+  }
+}
+
+export class InternalStatsAction extends Action(WithGraphQL({ operation: 'query', name: 'stats' })) {
+  handle() {
+    // Automatically opted into 'graphql' when defaults.transports is []
+  }
+}
+```
+
+### Explicit Transport Restriction (`WithTransports`)
+
+Compose `WithTransports(...transports)` on a Resolver or Action when you want to define the **exact** transports it exposes (`'rest'`, `'graphql'`, or both). Explicit `WithTransports(...)` overrides any transports implicitly added by transport-specific traits on that same Action or Resolver (regardless of trait order).
+
+```ts
+import { Action, Resolver, WithRoute, WithTransports } from 'pierko';
+
+export class WebhookAction extends Action(WithRoute('POST', '/webhook'), WithTransports('rest')) {
+  handle() {
+    // Strictly REST-only, even when defaults.transports includes 'graphql'
+  }
+}
+
+export class InternalReportResolver extends Resolver(WithTransports('graphql')) {
+  // All plain actions on this resolver default to GraphQL-only
+  webhook = WebhookAction; // Overrides resolver default -> REST-only
+}
+```
+
+How an action's transports are resolved:
+
+1. If the **Action** sets `WithTransports(...)`, Pierko uses that exact list.
+2. Otherwise, Pierko starts with the **Resolver's** transports (either its explicit `WithTransports(...)`, or `defaults.transports` plus any transport added by resolver traits like `WithPath(...)`).
+3. Finally, Pierko adds any transports enabled by transport-specific traits on the **Action** (such as `WithREST(...)` or `WithGraphQL(...)`).
+
+Passing zero arguments to `WithTransports()` throws immediately; to temporarily disable an action across all transports during development, use [`DisabledAction`](/docs/actions-and-traits#disabling-wip-actions-with-disabledaction) (which cannot be overridden by any other trait).
+
+### Global Transport Switches
+
+Disable an entire transport in `router` config.
+
+```ts
+await pierko({
+  router: {
+    rest: { basePath: '/api/v1' },
+    graphql: false, // or { enabled: false }
+    resolvers: [UserResolver],
+  },
+});
+```
+
+## REST Transport (Hono)
+
+Each resolver with at least one REST-enabled action mounts a Hono sub-app at `<rest.basePath><ResolverClass.routePath>`.
+
+- **Path prefixing**: Set `router.rest.basePath` (e.g. `'/api/v1'`) to prefix every resolver route cleanly.
+- **Query arrays**: `@Property(() => [String])` fields on query parameters automatically read repeated query keys (`?tags=alpha&tags=beta`).
+- **JSON bodies**: Invalid JSON request bodies fail fast with `400 Bad Request` (`code: 'INVALID_JSON'`). Empty request bodies treat body fields as `undefined` (triggering normal defaults or required-field validation).
+- **Contentless status codes**: Responses with status `101`, `204`, `205`, or `304` return an empty body (`null`).
+- **Lazy Relay connections**: If an action returns a Pierko `Connection` with a lazy `totalCount` thunk, Pierko awaits the thunk automatically before serializing JSON.
+- **Custom error formatting**: Override the default JSON error handler with `router.rest.onError`.
+
+## Response Headers & Cache-Control
+
+Attach static HTTP headers to REST responses with `WithResponseHeaders(...)` and `WithCacheControl(...)` on Actions, Resolvers, or globally in `defaults`.
+
+```ts
+import { Action, Resolver, WithCacheControl, WithResponseHeaders } from 'pierko';
+
+export class CatalogResolver extends Resolver(
+  () => Product,
+  WithResponseHeaders({ 'X-Service': 'catalog' }),
+  WithCacheControl({ public: true, maxAge: 60, staleWhileRevalidate: 300 }),
+) {
+  listProducts = ListProductsAction;
+  getProduct = GetProductAction;
+}
+
+export class PrivateProductAction extends Action(
+  () => Product,
+  WithCacheControl('private, no-store'),
+) {
+  // Overrides the resolver's Cache-Control header while keeping X-Service
+  handle() {
+    return new Product();
+  }
+}
+```
+
+### `CacheControlOptions`
+
+`WithCacheControl(...)` (and `defaults.cacheControl`) accepts either a raw string or a typed options object (see the [MDN `Cache-Control` reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control) for full directive semantics).
+
+| Option | Emits |
+| --- | --- |
+| `public: true` | `public` (mutually exclusive with `private`) |
+| `private: true` | `private` |
+| `noCache: true` | `no-cache` |
+| `noStore: true` | `no-store` |
+| `mustRevalidate: true` | `must-revalidate` |
+| `immutable: true` | `immutable` |
+| `maxAge: number` | `max-age=<n>` |
+| `sMaxAge: number` | `s-maxage=<n>` |
+| `staleWhileRevalidate: number` | `stale-while-revalidate=<n>` |
+
+Header merging precedence: **Action** > **Resolver** > **`defaults.responseHeaders` / `defaults.cacheControl`** (matched case-insensitively by lowercased header name).
+
+## GraphQL Transport (GraphQL Yoga)
+
+When `router.graphql` is enabled (the default) and at least one GraphQL action exists, Pierko builds the GraphQL schema automatically and mounts **GraphQL Yoga** at `router.graphql.endpoint` (default `'/graphql'`).
+
+- **Field names**: Uses `WithGraphQL({ name })` or `WithSchemaName(name)` if provided, otherwise the resolver member name (e.g. `getUser`, `createUser`).
+- **Return types**:
+  - `Action(() => Model)` / `Action(() => [Model])` automatically registers `Entity` (implementing `Node`) and `PierkoObject` return types as GraphQL object types.
+  - `Action(() => Model, WithConnection(...))` generates `<Model>Edge` and `<Model>Connection` GraphQL object types on demand.
+  - `PierkoInput` fields register as GraphQL input types using their verbatim class name (`DistrictsFilter`), while nested `PierkoObject` fields register `<ClassName>Input` input types automatically.
+  - Void `Action()` operations expose a `Boolean!` return type and return `true` on success.
+- **Mutations-only schemas**: If a GraphQL schema has only mutations and no queries, Pierko automatically adds a minimal `_pierkoHealth: Boolean!` query so the GraphQL schema stays valid.
+- **Options**: Configure `endpoint` (default `'/graphql'`), `graphiql` (default `true`), `maskedErrors` (default `true`), `emitSchemaFile`, `inputStyle` (default `'mutations'`), and `liftPathArgs` (default `false`) under `router.graphql`.
+
+### GraphQL Input Objects vs. Flat Arguments
+
+REST endpoints always stay flat (URL params, query params, headers, flat JSON body). On GraphQL, Pierko controls argument shape via `router.graphql.inputStyle`.
+
+| `inputStyle` | Queries | Mutations |
+| --- | --- | --- |
+| `'mutations'` *(default)* | Flat arguments | Single `input: <FieldName>Input!` *(ID-only mutations like `deleteUser(id: ID!)` stay flat)* |
+| `'input'` | `input: <FieldName>Input` | `input: <FieldName>Input!` |
+| `'flat'` | Flat arguments | Flat arguments |
+| `{ query?, mutation? }` | Configurable (`'flat' \| 'input'`) | Configurable (`'flat' \| 'input'`) |
+
+- **Lifting path parameters (`liftPathArgs`)**: By default, `id` stays inside `UpdateUserInput` (`updateUser(input: UpdateUserInput!)`). Set `router.graphql.liftPathArgs: true` to lift REST path-bound params globally into separate top-level GraphQL args (`updateUser(id: ID!, input: UpdateUserInput!)`).
+- **Per-action overrides (`WithGraphQL({ input })` / `WithGraphQLInput`)**: Override the global default on any single action:
+  - `WithGraphQL({ input: false })` or `WithGraphQLInput(false)` - force flat GraphQL args on a mutation.
+  - `WithGraphQL({ input: {} })` or `WithGraphQLInput()` - wrap a query's fields into an `input` object (or force an input wrapper on an ID-only mutation).
+  - `WithGraphQL({ input: { separate: ['id'] } })` or `WithGraphQLInput({ separate: 'pathParams' })` - lift specific or path-bound args outside `input`.
+  - `WithGraphQL({ input: { name: 'CustomInput', argName: 'data', nullable: true } })` - customize generated input type/arg naming and nullability.
+
+See the [`transports-and-rest` example](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/transports-and-rest) for runnable actions comparing flat mutation args (`input: false`), lifted path params (`separate: 'pathParams'`), and custom-named wrapped query inputs side by side.
+
+### Emitting a GraphQL Schema File (`emitSchemaFile`)
+
+Set `router.graphql.emitSchemaFile` to write the generated GraphQL SDL schema to disk (useful for codegen, schema diffing, and client tooling). It accepts a file path string, `true`, or [TypeGraphQL's `EmitSchemaFileOptions`](https://typegraphql.com/docs/emit-schema.html).
+
+```ts
+await pierko({
+  router: {
+    graphql: {
+      emitSchemaFile: './src/schema.graphql',
+      // or pass TypeGraphQL's EmitSchemaFileOptions:
+      // emitSchemaFile: { path: './src/schema.graphql', sortedSchema: true },
+    },
+  },
+});
+```

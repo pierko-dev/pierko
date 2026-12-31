@@ -1,0 +1,19 @@
+{
+  "title": "Pierko",
+  "pages": [
+    "---First steps---",
+    "index",
+    "getting-started",
+    "project-structure-and-services",
+    "---Core Concepts---",
+    "entities-objects-and-properties",
+    "actions-and-traits",
+    "resolvers-and-conventions",
+    "rest-graphql-and-response-headers",
+    "guards-and-error-handling",
+    "relay-pagination-and-global-ids",
+    "---Configuration & Examples---",
+    "configuration-and-runtime",
+    "examples"
+  ]
+}

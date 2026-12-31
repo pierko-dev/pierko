@@ -1,4 +1,4 @@
-# Pierko — Contributor & Agent Guidelines
+# Pierko - Contributor & Agent Guidelines
 
 ## Workspace & Commands
 

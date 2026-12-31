@@ -1,0 +1,212 @@
+---
+title: Getting Started
+description: Go from zero to a working REST and GraphQL API in minutes.
+---
+
+import { Database, FolderTree, SlidersHorizontal, Zap } from 'lucide-react';
+
+## Requirements
+
+- **Node.js** 20 or 22+
+- **TypeScript** with ES modules (`"type": "module"`) and `"experimentalDecorators": true`
+
+<Callout type="info">
+  Pierko uses explicit `@Property(() => Type)` type factories, so `emitDecoratorMetadata` is not required.
+</Callout>
+
+## Installation
+
+Install `pierko` in your project.
+
+```bash tab="npm" tab-group="package-manager"
+npm install pierko
+```
+
+```bash tab="pnpm" tab-group="package-manager"
+pnpm add pierko
+```
+
+```bash tab="yarn" tab-group="package-manager"
+yarn add pierko
+```
+
+## Build Your First API
+
+<Steps>
+<Step>
+### Define an Entity
+
+Entities extend `Entity(...traits)` and automatically receive a UUID primary key (`id`), [TypeORM](https://typeorm.io/) Active Record helpers, and Relay `Node` metadata. Compose built-in traits such as `WithTimestamps`, `WithSoftDelete`, or `WithVersion`.
+
+```ts
+import { Entity, Property, WithTimestamps } from 'pierko';
+
+export class User extends Entity(WithTimestamps) {
+  @Property(() => String)
+  name!: string;
+}
+```
+
+</Step>
+<Step>
+### Create Actions
+
+Actions encapsulate a single operation with `@Property`-decorated flat input fields and a `handle()` method. Pass a return-type thunk `Action(() => Model, ...traits)` for actions that return data (default `200 OK`), or omit it (`Action(...traits)`) for void operations (default `204 No Content`).
+
+```ts
+import { Action, NotFoundError, Property, WithStatusCode } from 'pierko';
+import { User } from './user';
+
+const users = new Map<string, User>([
+  ['1', Object.assign(new User(), { id: '1', name: 'Sam', createdAt: new Date(), updatedAt: new Date() })],
+]);
+
+export class ListUsersAction extends Action(() => [User]) {
+  @Property(() => String, { nullable: true })
+  search?: string | null;
+
+  handle() {
+    const all = [...users.values()];
+
+    if (!this.search) {
+      return all;
+    }
+
+    const query = this.search.toLowerCase();
+    return all.filter((user) => user.name.toLowerCase().includes(query));
+  }
+}
+
+export class GetUserAction extends Action(() => User) {
+  @Property(() => String)
+  id!: string;
+
+  handle() {
+    const user = users.get(this.id);
+
+    if (!user) {
+      throw new NotFoundError(`User "${this.id}" not found`);
+    }
+
+    return user;
+  }
+}
+
+export class CreateUserAction extends Action(() => User, WithStatusCode(201)) {
+  @Property(() => String)
+  name!: string;
+
+  handle() {
+    const id = crypto.randomUUID();
+    const now = new Date();
+    const user = Object.assign(new User(), { id, name: this.name, createdAt: now, updatedAt: now });
+
+    users.set(id, user);
+    return user;
+  }
+}
+
+export class DeleteUserAction extends Action() {
+  @Property(() => String)
+  id!: string;
+
+  handle() {
+    if (!users.delete(this.id)) {
+      throw new NotFoundError(`User "${this.id}" not found`);
+    }
+  }
+}
+```
+
+</Step>
+<Step>
+### Group Actions in a Resolver
+
+Bind your actions to a resource with `Resolver(() => Entity)`. Pierko derives `entityName`, `routeSegment`, and `routePath` automatically (`UserResolver.routePath` resolves to `/user`), and infers HTTP methods, `/:id` paths, and GraphQL operations from each member name.
+
+```ts
+import { Resolver } from 'pierko';
+import { CreateUserAction, DeleteUserAction, GetUserAction, ListUsersAction } from './user.actions';
+import { User } from './user';
+
+export class UserResolver extends Resolver(() => User) {
+  listUsers = ListUsersAction;
+  getUser = GetUserAction;
+  createUser = CreateUserAction;
+  deleteUser = DeleteUserAction;
+}
+```
+
+</Step>
+<Step>
+### Start the Server
+
+Pass your resolvers explicitly to `pierko(...)` - or simply call `await pierko()` with no arguments when using Pierko's [conventional folder layout](/docs/project-structure-and-services).
+
+```ts
+import { pierko } from 'pierko';
+
+const instance = await pierko();
+
+console.log(`Listening on http://localhost:${instance.port}`);
+```
+
+This single resolver automatically mounts the following endpoints.
+
+| Action | REST Endpoint | GraphQL Field |
+| --- | --- | --- |
+| `listUsers` | `GET /user?search=...` | `Query.listUsers(search: String): [User!]!` |
+| `getUser` | `GET /user/:id` | `Query.getUser(id: String!): User!` |
+| `createUser` | `POST /user` (`201`) | `Mutation.createUser(input: CreateUserInput!): User!` |
+| `deleteUser` | `DELETE /user/:id` (`204`) | `Mutation.deleteUser(id: String!): Boolean!` |
+
+GraphiQL is also available at `http://localhost:3000/graphql`.
+
+</Step>
+<Step>
+### Testing Without Binding a Port
+
+Use `createPierkoApp(...)` to initialize the app and get the underlying Hono instance directly - ideal for unit/integration tests and serverless runtimes.
+
+```ts
+import { createPierkoApp } from 'pierko';
+import { UserResolver } from './resolvers/user/resolver';
+
+const app = await createPierkoApp({
+  router: { resolvers: [UserResolver] },
+});
+
+const response = await app.request('/user/1');
+const user = await response.json();
+```
+</Step>
+</Steps>
+
+## Next Steps
+
+<Cards>
+  <Card
+    icon={<FolderTree />}
+    title="Project Structure & Services"
+    description="How to structure your app and share business logic."
+    href="/docs/project-structure-and-services"
+  />
+  <Card
+    icon={<Database />}
+    title="Entities, Objects & Properties"
+    description="Model persisted entities, inputs, and response types from a single decorator."
+    href="/docs/entities-objects-and-properties"
+  />
+  <Card
+    icon={<Zap />}
+    title="Actions & Traits"
+    description="Build self-contained handlers with validated inputs and composable traits."
+    href="/docs/actions-and-traits"
+  />
+  <Card
+    icon={<SlidersHorizontal />}
+    title="Configuration & Runtime"
+    description="Bootstrapping, database connections, and global defaults."
+    href="/docs/configuration-and-runtime"
+  />
+</Cards>

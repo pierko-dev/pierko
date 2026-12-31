@@ -1,0 +1,140 @@
+---
+title: Resolvers & Conventions
+description: Group related actions and let naming conventions handle the wiring.
+---
+
+Resolvers group related actions under a shared resource, apply shared traits, and serve as the unit of route mounting and GraphQL schema generation.
+
+## Defining a Resolver
+
+### Entity-Bound Resolvers (`Resolver(() => Entity, ...traits)`)
+
+Pass an entity thunk as the first argument to `Resolver(() => Entity, ...traits)` to associate a resolver with a Pierko entity.
+
+```ts
+import { Resolver } from 'pierko';
+import { BlogPost } from './blog-post.entity';
+import { CreatePostAction, DeletePostAction, GetPostAction, ListPostsAction } from './blog-post.actions';
+
+export class BlogPostResolver extends Resolver(() => BlogPost) {
+  listPosts = ListPostsAction;
+  getPost = GetPostAction;
+  createPost = CreatePostAction;
+  deletePost = DeletePostAction;
+}
+```
+
+Pierko derives three static properties automatically.
+
+| Property       | Example (`BlogPost`) | Description                                                                       |
+| -------------- | -------------------- | --------------------------------------------------------------------------------- |
+| `entityName`   | `'blogPost'`         | camelCase name derived from the entity (or class name without `Resolver` suffix). |
+| `routeSegment` | `'blog-post'`        | kebab-case URL segment derived from `entityName`.                                 |
+| `routePath`    | `'/blog-post'`       | Base REST path mounted on Hono. Override with `WithPath(...)`.                    |
+
+### Standalone Resolvers (`Resolver(...traits)`)
+
+Use `Resolver(...traits)` for non-entity resources (such as health checks, auth, or reporting).
+
+```ts
+import { Resolver, WithPath } from 'pierko';
+
+export class AuthResolver extends Resolver(WithPath('/auth')) {
+  login = LoginAction;
+  logout = LogoutAction;
+}
+```
+
+## Shared Resolver Traits
+
+Apply traits directly to a resolver to configure all of its actions at once:
+
+- `WithPath('/api/v1/posts')` - Overrides the resolver's static `routePath` and enables `'rest'` for the resolver (unless overridden by `WithTransports`).
+- `WithTransports('rest')` - Explicitly sets the exact transport(s) for all actions on the resolver.
+- `WithGuards(...guards)` - Runs guards before every action on the resolver.
+- `WithResponseHeaders({ ... })` & `WithCacheControl(...)` - Sets default static HTTP headers on all REST actions in the resolver.
+
+## Action Discovery
+
+When Pierko mounts a resolver, it scans the resolver instance's properties for Pierko Action classes (ignoring helper methods and plain values) and applies the configured [conventions](#conventions) whenever traits are not explicitly specified.
+
+### HTTP Method Resolution
+
+1. Explicit `WithMethod(...)`, `WithRoute(...)`, or `WithREST({ method })` wins.
+2. Mutation name prefix match from `conventions.mutationMethods` (e.g. `create*` → `POST`, `update*` → `PATCH`, `delete*` → `DELETE`).
+3. Query match (`WithOperation('query')`, `WithGraphQL({ operation: 'query' })`, exact plural `<entityName>s`, or a prefix in `conventions.queryKeywords`):
+   - `QUERY` if the action explicitly binds body fields (`WithBody`, `WithFullBody`, or `WithREST({ body / fullBody })`)
+   - `GET` otherwise
+4. Explicit `WithOperation('mutation')` or `WithGraphQL({ operation: 'mutation' })` → `POST`.
+5. If none match, startup fails fast with a clear error asking you to add `WithMethod(...)` or `WithRoute(...)`.
+
+### GraphQL Operation Resolution
+
+1. Explicit `WithOperation('query' | 'mutation')` or `WithGraphQL({ operation })` wins.
+2. `GET`, `QUERY`, or query name matches (`<entityName>s` or a prefix in `conventions.queryKeywords`) → GraphQL `Query`.
+3. Everything else → GraphQL `Mutation`.
+
+### Automatic `/:id` Path Inference
+
+When no explicit `WithPath(...)`, `WithRoute(...)`, or `WithREST({ path })` is set (and `conventions.inferIdPath` is `true`), Pierko automatically assigns path `'/:id'` when:
+
+- The action declares a `@Property` named `id` that is **not** bound to `query`, `headers`, `body`, or `fullBody`, **and**
+- The action is a single-item query (`GET` starting with a query keyword like `get*`/`find*`, not starting with `list` or ending in `s`) or a `PATCH`, `PUT`, or `DELETE` action.
+
+All other actions default to path `'/'`.
+
+### Default REST Parameter Sources
+
+For each `@Property` on an action, Pierko resolves its REST wire source in order:
+
+1. Explicit `WithPathParams(...)` / `WithREST({ pathParams })` or a matching `:param` segment in the route path → `path`
+2. Explicit `WithHeaders(...)`, `WithQuery(...)`, `WithBody(...)`, `WithFullBody(...)`, or `WithREST(...)` bindings
+3. Fallback by HTTP method:
+   - Methods in `conventions.queryParamMethods` (default: `GET`, `DELETE`) → `query`
+   - All other methods (`POST`, `PUT`, `PATCH`, `QUERY`, …) → JSON `body`
+
+## Conventions
+
+All naming and inference defaults live under `defaults.conventions` in `pierko({ defaults: { conventions } })`.
+
+| Option              | Default                                                                                  | Effect                                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mutationMethods`   | `{ create: 'POST', edit: 'PATCH', update: 'PATCH', delete: 'DELETE', remove: 'DELETE' }` | Maps action name prefixes to HTTP methods. Merged with built-in defaults (longer prefixes take precedence when prefixes overlap, e.g. `createOrUpdate` over `create`); set any prefix to `false` to disable it. |
+| `queryKeywords`     | `['get', 'find', 'list']`                                                                | Action name prefixes recognized as queries (`GET` or `QUERY`).                                                                                                                                                  |
+| `queryParamMethods` | `['GET', 'DELETE']`                                                                      | HTTP methods whose unbound input fields default to query parameters instead of JSON body.                                                                                                                       |
+| `inferIdPath`       | `true`                                                                                   | Automatically infers `'/:id'` for single-item `GET`, `PATCH`, `PUT`, and `DELETE` actions with an unbound `id` field.                                                                                           |
+
+Override any of these defaults when bootstrapping Pierko.
+
+```ts
+await pierko({
+  defaults: {
+    conventions: {
+      // Merged with built-in mutation prefixes (set a key to `false` to disable):
+      mutationMethods: {
+        update: 'PUT',
+        archive: 'POST',
+        remove: false,
+      },
+      queryKeywords: ['get', 'find', 'list', 'search'],
+      queryParamMethods: ['GET', 'DELETE'],
+      inferIdPath: true,
+    },
+  },
+});
+```
+
+## Loading Resolvers
+
+Pass either an explicit list of resolver classes or a directory path string to `router.resolvers`. When omitted, Pierko automatically looks for a `resolvers/` folder next to your running entry script (falling back to `./resolvers` relative to `process.cwd()`).
+
+```ts
+await pierko({
+  router: {
+    // Explicit list:
+    resolvers: [UserResolver, PostResolver],
+    // Or pass a directory path to auto-discover every exported Pierko Resolver:
+    // resolvers: './src/resolvers',
+  },
+});
+```

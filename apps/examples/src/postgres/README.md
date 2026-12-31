@@ -4,7 +4,7 @@ Showcases Pierko with PostgreSQL (`pg`): native `timestamptz`, `jsonb`, native P
 
 ## Prerequisites
 
-Start PostgreSQL using the included Docker Compose file:
+Start PostgreSQL using the included Docker Compose file.
 
 ```bash
 docker compose -f apps/examples/docker-compose.yml up -d postgres

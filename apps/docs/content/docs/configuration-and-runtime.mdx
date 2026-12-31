@@ -1,0 +1,149 @@
+---
+title: Configuration & Runtime
+description: Bootstrapping, database connections, and global defaults.
+---
+
+## Bootstrapping an App
+
+Pierko exposes two entrypoints:
+
+### `pierko(config?)`
+
+Initializes the database (if configured), builds the Hono + GraphQL Yoga router, and starts a Node.js HTTP server via `@hono/node-server`.
+
+```ts
+import { pierko } from 'pierko';
+
+const instance = await pierko({
+  port: 3000, // default: 3000 (pass 0 for an OS-assigned ephemeral port)
+  hostname: '0.0.0.0', // optional
+  db: { ... },
+  router: { ... },
+  defaults: { ... },
+});
+
+// Returns { app, server, port, close }
+await instance.close();
+```
+
+### `createPierkoApp(config?)`
+
+Runs the same database and router initialization without binding an HTTP port, returning the configured `Hono` instance directly. Ideal for integration tests (`app.request(...)`), serverless adapters, or custom HTTP servers.
+
+```ts
+import { createPierkoApp } from 'pierko';
+
+const app = await createPierkoApp({
+  router: { resolvers: [UserResolver] },
+});
+
+const res = await app.request('/user');
+```
+
+## Database (`config.db`)
+
+Configure one primary [TypeORM](https://typeorm.io/) SQL `DataSource` (`mainSource`) plus optional named `additionalSources`.
+
+```ts
+await pierko({
+  db: {
+    // Explicit entity list OR directory path to auto-load from (default: `<entryDir>/entities` or `./entities`):
+    entities: [User, Post],
+    // entities: './src/entities',
+
+    // Optional driver-aware SQL column overrides:
+    defaultColumnTypes: { date: 'timestamptz', json: 'jsonb', array: 'native' },
+
+    // Optional default Relay Connection totalCount mode for all entities in this DB:
+    connection: { totalCount: 'nullable' },
+
+    mainSource: {
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      synchronize: false,
+    },
+
+    additionalSources: [
+      {
+        name: 'analytics', // defaults to `<rootEntitiesDir>/analytics/**`, or set `entities: [Event]` / `'./path'`
+        type: 'better-sqlite3',
+        database: './analytics.sqlite',
+        defaultColumnTypes: { array: 'simple-json' },
+        connection: { totalCount: false },
+      },
+    ],
+  },
+});
+```
+
+After initialization, Pierko registers every entity with TypeORM and the GraphQL schema (implementing `Node`), adapts driver-aware column types, records default connection `totalCount` settings, and binds each entity class to its owning `DataSource`.
+
+- For entity-scoped operations in actions and services, use static entity methods directly (`User.find(...)`, `User.findOneBy(...)`, `User.create(...).save()`, or `User.getRepository()`). Because each entity is bound to its owning source, cross-source access across `mainSource` and `additionalSources` works automatically.
+- For direct database access without entity binding - such as cross-entity queries, query builders, transactions, or raw SQL - import the global `db` singleton directly from `'pierko'` (with additional sources available under `db.sources[name]`).
+
+```ts
+import { db } from 'pierko';
+
+await db.transaction(async (manager) => {
+  // cross-entity transactional work
+});
+
+const rows = await db.sources.analytics.query('SELECT COUNT(*) AS count FROM page_view');
+```
+
+<Callout type="info">
+  Pierko exposes TypeORM's `DataSource`, Active Record methods, repositories, and `QueryBuilder` directly. See the [TypeORM documentation](https://typeorm.io/) for connection options, query builders, transactions, and migrations.
+</Callout>
+
+## Router (`config.router`)
+
+```ts
+router: {
+  // Explicit list OR directory path to auto-load resolvers from (default: `<entryDir>/resolvers` or `./resolvers`):
+  resolvers: [UserResolver],
+  // resolvers: './src/resolvers',
+
+  // REST options (pass `false` to disable globally):
+  rest: {
+    enabled: true,         // default: true
+    basePath: '/api/v1',   // default: ''
+    onError: (err, c) => c.json({ error: err.message }, 500),
+  },
+
+  // GraphQL Yoga options (pass `false` to disable globally):
+  graphql: {
+    enabled: true,             // default: true
+    endpoint: '/graphql',      // default: '/graphql'
+    graphiql: true,            // default: true
+    maskedErrors: true,        // default: true
+    inputStyle: 'mutations',   // default: 'mutations' ('mutations' | 'input' | 'flat' | { query?, mutation? })
+    liftPathArgs: false,       // default: false (set true to lift :id path args outside `input`)
+    emitSchemaFile: './schema.graphql', // optional: write generated SDL file to disk
+  },
+}
+```
+
+## Global Defaults (`config.defaults`)
+
+Customize action and routing defaults in one place.
+
+```ts
+defaults: {
+  transports: ['rest', 'graphql'], // set `[]` for opt-in via `WithREST(...)`, `WithGraphQL(...)`, or `WithTransports(...)`
+  guards: [requireAuth],
+  responseHeaders: { 'X-Powered-By': 'Pierko' },
+  cacheControl: { private: true, noCache: true },
+  statusCodes: {
+    returning: 200, // ContentfulStatusCode (cannot be 101, 204, 205, or 304)
+    void: 204,
+  },
+  conventions: {
+    mutationMethods: { update: 'PUT', archive: 'POST', remove: false },
+    queryKeywords: ['get', 'find', 'list', 'search'],
+    queryParamMethods: ['GET', 'DELETE'],
+    inferIdPath: true,
+  },
+}
+```
+
+See [Conventions](/docs/resolvers-and-conventions#conventions) for the full list of naming and inference defaults.
