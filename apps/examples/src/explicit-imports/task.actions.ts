@@ -36,7 +36,7 @@ export class SearchTasksAction extends Action(() => [Task], WithPath('/search'))
 
 /**
  * Because `defaults.conventions.inferIdPath` is `false`, declaring `id` does NOT
- * automatically infer `/:id` — instead this route mounts at `GET /api/v1/task/by-id?id=...`.
+ * automatically infer `/:id` - instead this route mounts at `GET /api/v1/task/by-id?id=...`.
  */
 export class FetchTaskAction extends Action(() => Task, WithPath('/by-id')) {
   @Property(() => String)

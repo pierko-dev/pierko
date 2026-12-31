@@ -168,7 +168,7 @@ describe('createGraphqlHandler', () => {
 
     const created = await gql(`
       mutation {
-        createUser(input: { name: "Pat", idempotencyKey: "gql1" }) {
+        createUser(input: { name: "Sam", idempotencyKey: "gql1" }) {
           id
           name
           createdAt
@@ -177,7 +177,7 @@ describe('createGraphqlHandler', () => {
     `);
     expect(created.errors).toBeUndefined();
     expect(created.data).toEqual({
-      createUser: { id: 'idem-gql1', name: 'Pat', createdAt: '2026-01-01T00:00:00.000Z' },
+      createUser: { id: 'idem-gql1', name: 'Sam', createdAt: '2026-01-01T00:00:00.000Z' },
     });
 
     const queried = await gql(`
@@ -190,8 +190,8 @@ describe('createGraphqlHandler', () => {
     `);
     expect(queried.errors).toBeUndefined();
     expect(queried.data).toEqual({
-      listUsers: [{ id: 'idem-gql1', name: 'Pat' }],
-      getUser: { id: 'idem-gql1', name: 'Pat' },
+      listUsers: [{ id: 'idem-gql1', name: 'Sam' }],
+      getUser: { id: 'idem-gql1', name: 'Sam' },
       getAudit: { totalUsers: 1 },
       __type: { interfaces: [{ name: 'Node' }] },
     });

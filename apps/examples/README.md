@@ -1,6 +1,6 @@
 # Pierko Examples
 
-Standalone, runnable Pierko applications demonstrating every core feature of the framework — from zero-config discovery to Relay pagination and multi-database setups.
+Standalone, runnable Pierko applications demonstrating every core feature of the framework - from zero-config discovery to Relay pagination and multi-database setups.
 
 ## Examples Index
 
@@ -17,7 +17,7 @@ Standalone, runnable Pierko applications demonstrating every core feature of the
 
 ## Running the Database Examples
 
-Examples 1–6 run out of the box with zero external setup. For `postgres` and `mysql`, start the services with Docker Compose:
+Examples 1–6 run out of the box with zero external setup. For `postgres` and `mysql`, start the services with Docker Compose.
 
 ```bash
 # Start Postgres and/or MySQL

@@ -49,15 +49,15 @@ const [tsTag, graphqlTag, sqliteTag] = await Tag.save([
   Tag.create({ slug: 'sqlite', label: 'SQLite' }),
 ]);
 
-const [ada, pat] = await Author.save([
+const [ada, sam] = await Author.save([
   Author.create({
     name: 'Ada Lovelace',
     email: 'ada@pierko.dev',
     profile: Profile.create({ bio: 'Analytical Engine enthusiast.', website: 'https://pierko.dev' }),
   }),
   Author.create({
-    name: 'Pat Rivera',
-    email: 'pat@pierko.dev',
+    name: 'Sam Rivera',
+    email: 'sam@pierko.dev',
     profile: Profile.create({ bio: 'Building lightweight TypeScript backends.' }),
   }),
 ]);
@@ -74,14 +74,14 @@ const [firstPost, secondPost, archivedPost] = await Post.save([
     title: 'Multi-Database SQLite Patterns',
     body: 'Keep analytics isolated in an additional DataSource.',
     published: true,
-    author: pat,
+    author: sam,
     tags: [tsTag, sqliteTag],
   }),
   Post.create({
     title: 'Draft: Legacy Notes',
     body: 'This post is soft-deleted in the seed data.',
     published: false,
-    author: pat,
+    author: sam,
     tags: [sqliteTag],
   }),
 ]);

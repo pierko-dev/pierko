@@ -4,7 +4,7 @@ Showcases Pierko with MySQL (`mysql2`): `datetime` columns, native MySQL `json` 
 
 ## Prerequisites
 
-Start MySQL using the included Docker Compose file:
+Start MySQL using the included Docker Compose file.
 
 ```bash
 docker compose -f apps/examples/docker-compose.yml up -d mysql

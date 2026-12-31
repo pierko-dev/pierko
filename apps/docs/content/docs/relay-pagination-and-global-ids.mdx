@@ -1,0 +1,133 @@
+---
+title: Relay Pagination & Global IDs
+description: Cursor-based pagination and opaque global IDs out of the box.
+---
+
+Pierko includes first-class primitives for the [Relay GraphQL Cursor Connections Specification](https://relay.dev/graphql/connections.htm) that also serialize cleanly over REST JSON.
+
+## `Node` Interface
+
+All Pierko entities extend `BaseEntity`, which implements the GraphQL `Node` interface (`id: ID!`). When entities are registered via database initialization or GraphQL discovery, Pierko automatically declares their GraphQL object types as implementing `Node` (`type User implements Node`).
+
+## Global IDs
+
+Encode and decode opaque Relay Global IDs with `toGlobalId` and `fromGlobalId` (wrapping `graphql-relay` with empty-value validation that throws `GraphQLError` on invalid inputs).
+
+```ts
+import { fromGlobalId, toGlobalId } from 'pierko';
+
+const globalId = toGlobalId('User', '123');
+const { type, id } = fromGlobalId(globalId); // { type: 'User', id: '123' }
+```
+
+## Relay Connections with `WithConnection`
+
+Compose `WithConnection(options?)` on `Action(() => NodeClass, WithConnection(...))` for any `Entity` or `PierkoObject`. Pierko automatically:
+
+- Wraps the GraphQL return type into `<NodeName>Connection` (and `<NodeName>Edge`) with exact compile-time `NodeClass` type safety.
+- Declares Relay cursor pagination fields (`first: Int`, `after: String`, `last: Int`, `before: String`), exposed as flat GraphQL args (Relay spec compliant) and REST query parameters.
+- Exposes `this.connectionArgs` and bound helpers (`this.connectionFromArray`, `this.connectionFromPromisedArray`, `this.connectionFromTuple`, `this.connectionFromPromisedTuple`) directly on the action.
+
+```ts
+import { Action, Entity, Property, WithConnection } from 'pierko';
+
+export class Book extends Entity() {
+  @Property(() => String)
+  title!: string;
+}
+
+export class ListBooksAction extends Action(() => Book, WithConnection()) {
+  handle() {
+    // Uses `this.connectionArgs` automatically and enforces `Book` node types at compile time
+    return this.connectionFromPromisedTuple(Book.findAndCount({ order: { title: 'ASC' } }));
+  }
+}
+```
+
+You can also combine `WithConnection()` with custom `@Property` filter/sort inputs (`PierkoInput`), `WithNullable()`, and `PierkoObject` return types.
+
+```ts
+export class ListDistrictsAction extends Action(() => District, WithConnection()) {
+  @Property(() => DistrictsFilter, { nullable: true })
+  filter?: DistrictsFilter | null;
+
+  @Property(() => DistrictsSort, { nullable: true })
+  sort?: DistrictsSort | null;
+
+  async handle() {
+    const districts = await District.find(/* apply this.filter / this.sort */);
+    return this.connectionFromTuple([districts, () => District.count()]);
+  }
+}
+```
+
+### `WithConnection` Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `name` | Node class name | Custom GraphQL connection base name (`name: 'FeaturedBook'` → `FeaturedBookConnection`). |
+| `totalCount` | Entity / DB config → `true` | Inline override: `true` (`Int!`), `'nullable'` (`Int`), or `false` (omit `totalCount`). |
+| `pagination` | `{ direction: 'both', input: false }` | Pass `false` to omit pagination input args, `{ direction: 'forward' \| 'backward' \| 'both' }`, and/or `{ input: true \| { argName?, typeName? } }` to group GraphQL pagination into `pagination: ConnectionArgsInput` (or `ForwardConnectionArgsInput` / `BackwardConnectionArgsInput`) while keeping REST query params flat. |
+
+```ts
+// Forward-only pagination (`first`, `after`)
+Action(() => Review, WithConnection({ pagination: { direction: 'forward' } }))
+
+// Group GraphQL pagination into `pagination: ConnectionArgsInput` (REST stays `?first=10&after=...`)
+Action(() => District, WithConnection({ pagination: { input: true } }))
+
+// Fixed connection with no pagination args and no totalCount (works on PierkoObject too)
+Action(() => SearchHit, WithConnection({ pagination: false, totalCount: false }))
+```
+
+### Bound & Standalone Connection Helpers
+
+Every `WithConnection(...)` action exposes bound methods on `this` (passing `this.connectionArgs` automatically). Standalone versions are also exported from `'pierko'` for services/helpers outside actions.
+
+| Action Method | Standalone Helper | Use Case |
+| --- | --- | --- |
+| `this.connectionFromArray(items)` | `connectionFromArray(items, args)` | Paginate an in-memory array (without `totalCount`). |
+| `this.connectionFromPromisedArray(promise)` | `connectionFromPromisedArray(promise, args)` | Paginate a promised array. |
+| `this.connectionFromTuple([items, totalCount])` | `connectionFromTuple([items, totalCount], args)` | Combine items with an eager `number` or lazy `() => Awaitable<number>` `totalCount` (matches TypeORM's `findAndCount()` tuple). |
+| `this.connectionFromPromisedTuple(promise)` | `connectionFromPromisedTuple(promise, args)` | Async counterpart, e.g. `this.connectionFromPromisedTuple(Book.findAndCount())`. |
+
+When calling standalone helpers outside a `WithConnection(...)` action, use `ConnectionArgs.create(source)` to construct a clean `ConnectionArgs` object containing only defined (`non-null`) pagination fields.
+
+## Configuring `totalCount`
+
+Every Pierko `Connection` supports three `totalCount` modes:
+
+- **`true`** (default) - Required `Int!`. Accepts either an eager `number` or a lazy thunk `() => Awaitable<number>`.
+- **`'nullable'`** - Nullable `Int`. Accepts an optional number, `null`/`undefined`, or a lazy thunk.
+- **`false`** - Omits `totalCount` completely from both the GraphQL schema and REST JSON responses (useful for infinite feeds/streams).
+
+### Lazy `totalCount` Thunks
+
+Passing a thunk like `() => Book.count()` avoids running an expensive `COUNT(*)` query in GraphQL unless the client actually selects `totalCount`. On REST responses, Pierko automatically awaits the thunk before serializing JSON.
+
+### Configuration Precedence
+
+For `WithConnection(...)` actions, `totalCount` resolves in order:
+
+1. Action trait: `WithConnection({ totalCount: false | 'nullable' | true })`
+2. Entity trait: `WithTotalCount(false)` / `WithTotalCount('nullable')` / `WithTotalCount()`
+3. Additional source config: `db.additionalSources[].connection.totalCount`
+4. Database config: `db.connection.totalCount`
+5. Framework default: `true`
+
+## Low-Level `Edge` and `Connection`
+
+When you need custom fields on the `Edge` type itself, you can still construct explicit `Edge(...)` and `Connection(...)` classes and pass the connection class directly to `Action(() => CustomConnection)`.
+
+```ts
+import { Connection, Edge } from 'pierko';
+import { Field, ObjectType } from 'type-graphql';
+
+@ObjectType()
+export class SearchHitEdge extends Edge(SearchHit) {
+  @Field(() => Number)
+  relevance!: number;
+}
+
+export const SearchHitConnection = Connection(SearchHitEdge, { name: 'SearchHit', totalCount: 'nullable' });
+```

@@ -1,0 +1,226 @@
+---
+title: Entities, Objects & Properties
+description: Model persisted entities, inputs, and response types from a single decorator.
+---
+
+Pierko separates **persisted domain models** (`Entity`), **response DTOs / value objects** (`PierkoObject`), and **request-only input objects** (`PierkoInput`), while letting all three share the same `@Property` decorator.
+
+## Entities
+
+Every entity extends `Entity(...traits)`, which wraps [TypeORM's](https://typeorm.io/) `BaseEntity` and provides:
+
+- An auto-generated UUID primary key (`id!: string`).
+- Automatic GraphQL object type registration implementing the Relay [`Node`](/docs/relay-pagination-and-global-ids#node-interface) interface.
+- First-class support for [`WithConnection(...)`](/docs/relay-pagination-and-global-ids#relay-connections-with-withconnection) and [`WithFields(...)`](/docs/actions-and-traits#deriving-input-fields-with-withfields).
+
+```ts
+import { Entity, Property, WithSoftDelete, WithTimestamps, WithVersion } from 'pierko';
+
+export class Post extends Entity(WithTimestamps, WithSoftDelete, WithVersion) {
+  @Property(() => String)
+  title!: string;
+
+  @Property(() => String, { nullable: true })
+  summary?: string | null;
+}
+```
+
+### Built-in Entity Traits
+
+| Trait                  | Adds                                 | Notes                                                                                                                                                                           |
+| ---------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WithTimestamps`       | `createdAt: Date`, `updatedAt: Date` | TypeORM `@CreateDateColumn` / `@UpdateDateColumn` + GraphQL `Date` fields; adapts to driver date column defaults.                                                               |
+| `WithSoftDelete`       | `deletedAt: Date`, `delete()`        | TypeORM `@DeleteDateColumn` + `entity.delete()` calling `this.softRemove()`.                                                                                                    |
+| `WithVersion`          | `version: number`                    | TypeORM `@VersionColumn` + GraphQL `Int` field for optimistic locking.                                                                                                          |
+| `WithTotalCount(mode)` | Connection metadata                  | Configures `totalCount` for `WithConnection()` actions returning this entity. See [Relay Pagination](/docs/relay-pagination-and-global-ids#configuring-totalcount) for details. |
+
+### Custom Entity Traits
+
+Create reusable, strongly typed entity traits with `createEntityTrait(...)` for writable user fields included by `WithFields(...)` / `PierkoInput.from(...)`, or `createSystemEntityTrait(...)` for system-managed fields like timestamps or audit columns that should be stripped automatically when deriving inputs.
+
+```ts
+import { createEntityTrait, createSystemEntityTrait, Property } from 'pierko';
+
+export const WithTenant = createEntityTrait((BaseClass) => {
+  class TenantEntity extends BaseClass {
+    @Property(() => String)
+    tenantId!: string;
+  }
+
+  return TenantEntity;
+});
+
+export const WithAudit = createSystemEntityTrait((BaseClass) => {
+  class AuditedEntity extends BaseClass {
+    @Property(() => String, { nullable: true })
+    updatedBy?: string | null;
+  }
+
+  return AuditedEntity;
+});
+
+export class Project extends Entity(WithTimestamps, WithTenant, WithAudit) {
+  @Property(() => String)
+  name!: string;
+}
+```
+
+With `WithFields(Project)`, `name` and `tenantId` are included while `id`, `createdAt`, `updatedAt`, and `updatedBy` are automatically excluded.
+
+## `PierkoObject` (Response DTOs & Value Objects)
+
+Use `PierkoObject` for structured response payloads or embedded value objects (such as JSON columns on entities) that are **not** backed by a database table. Every subclass inherits a typed `Class.create(data?)` helper.
+
+```ts
+import { PierkoObject, Property } from 'pierko';
+import { Int } from 'type-graphql';
+
+export class Address extends PierkoObject {
+  @Property(() => String)
+  city!: string;
+
+  @Property(() => String)
+  country!: string;
+}
+
+export class HealthStatus extends PierkoObject {
+  @Property(() => Boolean)
+  ok!: boolean;
+
+  @Property(() => Int)
+  userCount!: number;
+}
+
+const status = HealthStatus.create({ ok: true, userCount: 42 });
+```
+
+When a `PierkoObject` is returned from `Action(() => MyObject, ...)`, Pierko registers it as a GraphQL object type (and supports `WithConnection()` just like entities). When an embedded value object like `Address` is also referenced as an input field (directly or via `WithFields(User)`), Pierko automatically emits a matching `<Name>Input` GraphQL input type and recursively hydrates/validates its nested fields.
+
+## `PierkoInput` (Request-Only Inputs)
+
+Use `PierkoInput` for request-only input types such as query filters, sort specifications, or request payloads.
+
+```ts
+import { PierkoInput, Property } from 'pierko';
+
+export class DistrictsFilter extends PierkoInput {
+  @Property(() => String, { nullable: true })
+  search?: string | null;
+}
+
+export class DistrictsSort extends PierkoInput {
+  @Property(() => String, { nullable: true })
+  field?: string | null;
+}
+```
+
+- **Verbatim GraphQL naming**: `PierkoInput` classes are emitted as GraphQL input types under their exact class name (`input DistrictsFilter`, `input DistrictsSort` - no forced `Input` suffix).
+- **Compile-time safety**: `PierkoInput` cannot be returned from `Action(() => ...)`, preventing input payloads from leaking into return types.
+- **Deriving inputs with `PierkoInput.from(Source, options?)`**: derive a reusable `PierkoInput` class from any `Entity`, `PierkoObject`, or `PierkoInput` using the same `{ pick, omit, partial, id }` options as `WithFields(...)` (when deriving from an `Entity` with `partial: true`, a required `id: string` / `ID!` field is included by default; pass `id: false` to omit).
+
+```ts
+export class ArticlePayload extends PierkoInput.from(Article, { partial: true, id: false }) {}
+
+const payload = ArticlePayload.create({ slug: 'hello', title: 'Hello', body: '...', published: true });
+```
+
+## The `@Property` Decorator
+
+`@Property(() => Type, options?)` is the single metadata primitive used across Entities, Objects, Inputs, and Actions.
+
+| Target     | What `@Property` registers                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Entity** | TypeORM `@Column` or relation decorator + GraphQL object field + Pierko property metadata.                                  |
+| **Object** | GraphQL object field + Pierko property metadata.                                                                            |
+| **Input**  | GraphQL input field + Pierko property metadata (request inputs only).                                                       |
+| **Action** | Pierko property metadata used for REST input extraction/hydration/validation and GraphQL arguments / generated input types. |
+
+### Supported Types
+
+Pass a type factory returning a single type or a single-element array `[Type]`:
+
+- JavaScript scalars: `String`, `Number`, `Boolean`, `Date`
+- GraphQL scalars (from `type-graphql` / `graphql`): `Int`, `Float`, `ID`, or custom `GraphQLScalarType`
+- TypeScript enums
+- `PierkoInput`, `PierkoObject`, and `Entity` subclasses
+- Arrays of any of the above, e.g. `() => [String]` or `() => [Tag]`
+
+### Property Options
+
+```ts
+@Property(() => String, {
+  nullable: true,        // marks GraphQL field / DB column / input optional & nullable (default: false)
+  defaultValue: 'draft', // default value applied during hydration and exposed in GraphQL schema
+  field: { description: 'Current publication status' }, // extra GraphQL field metadata (description, deprecationReason, etc.)
+  column: { length: 64, unique: true },                 // extra TypeORM ColumnOptions (Entities only)
+})
+status?: string | null;
+```
+
+### Entity Relations
+
+Declare [TypeORM relations](https://typeorm.io/relations) directly through `@Property(..., { relation })` instead of stacking separate database and GraphQL decorators. Pierko infers the relation kind from whether the type is an array and whether `main: true` is set - or you can specify `type` explicitly.
+
+| Type shape               | `main`            | Inferred Relation | Join Decorator  |
+| ------------------------ | ----------------- | ----------------- | --------------- |
+| Single (`() => User`)    | `false` / omitted | `many-to-one`     | `@JoinColumn()` |
+| Single (`() => Profile`) | `true`            | `one-to-one`      | `@JoinColumn()` |
+| Array (`() => [Post]`)   | `false` / omitted | `one-to-many`     | -               |
+| Array (`() => [Tag]`)    | `true`            | `many-to-many`    | `@JoinTable()`  |
+
+```ts
+export class Author extends Entity() {
+  @Property(() => String)
+  name!: string;
+
+  @Property(() => [Article], {
+    relation: { inverseSide: (article: Article) => article.author },
+  })
+  articles!: Array<Article>;
+}
+
+export class Article extends Entity() {
+  @Property(() => String)
+  title!: string;
+
+  @Property(() => Author, {
+    relation: { inverseSide: (author: Author) => author.articles },
+  })
+  author!: Author;
+
+  @Property(() => [Tag], {
+    relation: { main: true },
+  })
+  tags!: Array<Tag>;
+}
+```
+
+## Driver-Aware Column Types
+
+Because TypeORM drivers differ in how they store dates, JSON, and primitive arrays, Pierko adapts inferred column types automatically at database initialization based on the active driver (while leaving explicit `@Property(..., { column: { type } })` overrides untouched).
+
+| Driver Family                               | `date` (`Date`, timestamps, soft-delete) | `json` (objects / complex arrays) | `array` (primitive arrays like `[String]`) |
+| ------------------------------------------- | ---------------------------------------- | --------------------------------- | ------------------------------------------ |
+| PostgreSQL / CockroachDB / Aurora Postgres  | `timestamptz`                            | `jsonb`                           | `'native'` (`array: true`)                 |
+| MySQL / MariaDB / Aurora MySQL              | `datetime`                               | `json`                            | `'json'`                                   |
+| SQLite (`better-sqlite3`, `sqljs`, mobile)  | `datetime`                               | `simple-json`                     | `'simple-json'`                            |
+| Other drivers (MSSQL, Oracle, SAP, Spanner) | Driver default                           | `simple-json`                     | `'simple-json'`                            |
+
+You can override these defaults per database (`db.defaultColumnTypes`) or per additional source (`db.additionalSources[].defaultColumnTypes`).
+
+```ts
+await pierko({
+  db: {
+    defaultColumnTypes: {
+      date: 'timestamp',
+      json: 'jsonb',
+      array: 'simple-array', // 'native' | 'json' | 'simple-json' | 'simple-array'
+    },
+    mainSource: {
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+    },
+  },
+  // ...
+});
+```

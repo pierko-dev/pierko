@@ -27,7 +27,7 @@ export const users = new Map<string, User>([
     '2',
     Object.assign(new User(), {
       id: '2',
-      name: 'Pat Rivera',
+      name: 'Sam Rivera',
       age: 29,
       rating: 4.7,
       active: true,

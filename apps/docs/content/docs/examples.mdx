@@ -1,0 +1,53 @@
+---
+title: Examples
+description: Standalone, runnable apps showcasing Pierko in practice.
+---
+
+The Pierko repository includes a full suite of standalone runnable examples under [`apps/examples`](https://github.com/pierko-dev/pierko/tree/main/apps/examples). Each example is a self-contained app with its own `main.ts`, folder layout, and `README.md` containing `curl`, GraphQL, and HTTP Client snippets.
+
+## Examples Index
+
+| Example                                                                                                       | Command                                         | External DB?                      | Key Features Showcased                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`basic`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/basic)                             | `yarn nx serve examples`                        | None (in-memory)                  | Zero-config `await pierko()`, flat & `actions/` resolver layouts, `WithFields` create/partial update derivation, generated GraphQL mutation input types, all `@Property` types, `WithTimestamps`, `WithVersion`                                                          |
+| [`explicit-imports`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/explicit-imports)       | `yarn nx serve examples -c explicit-imports`    | None (in-memory SQLite)           | Explicit `db.entities` & `router.resolvers` arrays, `defaults.conventions` (`mutationMethods`, `queryKeywords`, `queryParamMethods`, `inferIdPath`), `router.rest.basePath`                                                                                                        |
+| [`transports-and-rest`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/transports-and-rest) | `yarn nx serve examples -c transports-and-rest` | None (in-memory)                  | `WithTransports` (REST-only, GraphQL-only, dual), `WithPath`, `WithRoute`, `WithREST`, `WithGraphQL` (including `input` wrapping / `separate: 'pathParams'` / `input: false`), `WithFullBody`, `PierkoInput.from`, `WithResponseHeaders`, `WithCacheControl`, `WithStatusCode`, runtime `setStatusCode`, `WithDeprecated`, `DisabledAction` |
+| [`guards-and-errors`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/guards-and-errors)     | `yarn nx serve examples -c guards-and-errors`   | None (in-memory)                  | Global → Resolver → Action `WithGuards` chain, `HttpError` subclasses, custom `router.rest.onError`, GraphQL `maskedErrors`                                                                                                                                                        |
+| [`relay-pagination`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/relay-pagination)       | `yarn nx serve examples -c relay-pagination`    | None (in-memory SQLite)           | `WithConnection(...)`, built-in `this.connectionFromTuple` / `this.connectionFromArray`, forward-only pagination, `toGlobalId` / `fromGlobalId`, lazy `totalCount` thunks, `WithTotalCount('nullable' \| false)`                                                                                                |
+| [`sqlite`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/sqlite)                           | `yarn nx serve examples -c sqlite`              | None (pre-seeded `.sqlite` files) | TypeORM 1:1, 1:N, and M:N relations, `WithSoftDelete`, `additionalSources` (`app.sqlite` + `analytics.sqlite`)                                                                                                                                                                     |
+| [`postgres`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/postgres)                       | `yarn nx serve examples -c postgres`            | Docker (`postgres`)               | PostgreSQL (`pg`): native `timestamptz`, `jsonb`, native PG arrays, relations, `defaultColumnTypes`                                                                                                                                                                                |
+| [`mysql`](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/mysql)                             | `yarn nx serve examples -c mysql`               | Docker (`mysql`)                  | MySQL (`mysql2`): `datetime`, native `json`, `defaultColumnTypes` overrides                                                                                                                                                                                                        |
+
+## Running Locally
+
+Clone the repository and install dependencies.
+
+```bash
+git clone https://github.com/pierko-dev/pierko.git
+cd pierko
+yarn install
+```
+
+The first six examples (`basic`, `explicit-imports`, `transports-and-rest`, `guards-and-errors`, `relay-pagination`, and `sqlite`) run immediately with zero external dependencies.
+
+```bash
+# Run the default `basic` example
+yarn nx serve examples
+
+# Or run any specific example by name
+yarn nx serve examples -c sqlite
+yarn nx serve examples -c relay-pagination
+```
+
+Every example listens on port `3000` by default (override with `PORT=...`) and mounts GraphiQL at `/graphql`.
+
+### PostgreSQL & MySQL Examples
+
+For `postgres` and `mysql`, start the database containers with the bundled [`docker-compose.yml`](https://github.com/pierko-dev/pierko/blob/main/apps/examples/docker-compose.yml).
+
+```bash
+docker compose -f apps/examples/docker-compose.yml up -d
+
+yarn nx serve examples -c postgres
+yarn nx serve examples -c mysql
+```

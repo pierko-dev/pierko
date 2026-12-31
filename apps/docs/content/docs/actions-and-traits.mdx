@@ -1,0 +1,339 @@
+---
+title: Actions & Traits
+description: Build self-contained handlers with validated inputs and composable traits.
+---
+
+Actions are the core unit of business logic in Pierko. Every action is a TypeScript class that declares its inputs as `@Property`-decorated flat fields and implements a `handle()` method.
+
+## Returning vs Void Actions
+
+The single `Action(...)` factory supports both returning and void actions so your `handle()` return type, default HTTP status code, and trait compatibility stay in sync:
+
+### Returning: `Action(() => ReturnType, ...traits)`
+
+Pass a return-type thunk as the first argument to return an `Entity`, a `PierkoObject`, or a single-element tuple `[Model]` for arrays. Its default HTTP status code is **`200 OK`**.
+
+```ts
+import { Action, WithRoute } from 'pierko';
+import { User } from './user';
+
+export class ListUsersAction extends Action(() => [User], WithRoute('GET', '/')) {
+  async handle() {
+    return [];
+  }
+}
+```
+
+Combine a returning `Action(...)` with `WithNullable()` when `handle()` may return `null`.
+
+```ts
+import { Action, Property, WithNullable, WithRoute } from 'pierko';
+import { User } from './user';
+
+export class FindUserAction extends Action(() => User, WithNullable(), WithRoute('GET', '/:id')) {
+  @Property(() => String)
+  id!: string;
+
+  async handle() {
+    return this.id === '1' ? Object.assign(new User(), { id: '1', name: 'Sam' }) : null;
+  }
+}
+```
+
+### Void: `Action(...traits)`
+
+Omit the return-type thunk to create a **void** action whose `handle()` returns `void | Promise<void>`. <br />
+On REST, it defaults to **`204 No Content`**; on GraphQL, it resolves to `Boolean` (`true`).
+
+```ts
+import { Action, Property, WithRoute } from 'pierko';
+
+export class DeleteUserAction extends Action(WithRoute('DELETE', '/:id')) {
+  @Property(() => String)
+  id!: string;
+
+  async handle() {
+    // delete user by this.id
+  }
+}
+```
+
+### Compile-Time Trait Compatibility
+
+Because `Action(...)` knows whether you passed a return-type thunk, TypeScript enforces trait compatibility at compile time.
+
+| Mode | Traits | Why |
+| --- | --- | --- |
+| **Returning only** | `WithNullable()`, `WithConnection()`, `WithDefaultValue()`, `WithGraphQL({ defaultValue })` | Only meaningful when the action returns a value. |
+| **Void only** | Contentless status codes: `WithStatusCode(101 \| 204 \| 205 \| 304)`, `WithREST({ statusCode: 101 \| 204 \| 205 \| 304 })` | HTTP responses with contentless status codes cannot carry a response body. |
+| **Both** | All other traits (`WithFields`, `WithREST`, `WithGraphQL`, `WithRoute`, `WithGuards`, `DisabledAction`, etc.) | Work identically on returning and void actions. |
+
+Custom traits created with `createActionTrait` work in both modes by default, or can be restricted to `'returning'` or `'void'` via the optional `ActionTraitMode` type parameter.
+
+## Flat Input Fields & Hydration
+
+Action inputs live directly on the class as flat `@Property` fields rather than nested request envelopes. Before guards or `handle()` run, Pierko instantiates the action, coerces each incoming value according to its `@Property` type, applies defaults, and validates required fields.
+
+| Property Type   | Coercion & Validation Behavior                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `String`           | Requires a `string` (numbers and booleans are rejected rather than silently stringified).                     |
+| `Number` / `Float` | Accepts finite numbers and numeric strings (e.g. from query/path params).                                     |
+| `Int`              | Accepts integer numbers and integer strings.                                                                  |
+| `Boolean`          | Accepts booleans and string literals `'true'`, `'false'`, `'1'`, `'0'` (case-insensitive).                    |
+| `Date`             | Accepts valid `Date` instances, ISO date strings, or numeric timestamps.                                      |
+| `ID`               | Accepts strings and integer numbers (coerced to string).                                                      |
+| `PierkoInput` / `PierkoObject` | Recursively instantiates and validates nested `@Property` fields.                                  |
+| `[Type]`           | Wraps a single value into a 1-element array when needed and validates every item (`field[0]`, `field[1]`, …). |
+
+All validation errors across top-level fields, nested `PierkoInput`/`PierkoObject` DTOs, and array elements are collected and thrown together as a `BadRequestError` with `code: 'VALIDATION_ERROR'` and `details: FieldValidationError[]` (`{ field, message }`).
+
+## Deriving Input Fields with `WithFields`
+
+Instead of repeating an entity's `@Property` declarations across create and update actions, compose `WithFields(Source, options?)` to copy writable `@Property` fields from any `Entity`, `PierkoObject`, or `PierkoInput`:
+
+- **System fields & relations stripped automatically**: `id`, any system action traits, and TypeORM relations are excluded automatically.
+- **Partial update mode:** `partial: true` marks every derived field optional/nullable, strips `defaultValue` so omitted fields stay `undefined`, and automatically includes a required `id: string` (`ID!` in GraphQL, bound to `/:id` in REST) when the source is an `Entity` (pass `id: false` to omit).
+- **Field selection**: pass `pick: [...]` or `omit: [...]` (type-checked against writable fields). Subclasses can still re-declare `@Property` to override any individual field.
+
+```ts
+import { Action, NotFoundError, WithFields, WithStatusCode } from 'pierko';
+import { User } from './user';
+
+export class CreateUserAction extends Action(
+  () => User,
+  WithFields(User, { omit: ['joinedAt'] }),
+  WithStatusCode(201),
+) {
+  handle() {
+    // `this.name`, `this.age`, `this.address`, ... are typed, hydrated, and validated
+    return User.create({ ...this, joinedAt: new Date() }).save();
+  }
+}
+
+export class UpdateUserAction extends Action(
+  () => User,
+  WithFields(User, { omit: ['joinedAt'], partial: true }),
+) {
+  async handle() {
+    // `this.id` is required `string` (ID!); all other derived fields are optional/nullable
+    const user = await User.findOneBy({ id: this.id });
+    if (!user) throw new NotFoundError(`User "${this.id}" not found`);
+    // apply defined fields and save
+    return user;
+  }
+}
+```
+
+## Route & Operation Traits
+
+Configure how an action maps to HTTP and GraphQL (when overriding [resolver discovery conventions](/docs/resolvers-and-conventions#action-discovery)). Each trait below also opts the action into its respective transport (`WithRoute` / `WithMethod` / `WithPath` add `'rest'`; `WithOperation` adds `'graphql'`). When configuring multiple options for a transport, prefer the unified `WithREST(...)` or `WithGraphQL(...)` traits below.
+
+| Trait                      | Description                                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `WithRoute(method, path)`  | Convenience trait setting both HTTP method and normalized route path template.                                         |
+| `WithMethod(method)`       | Sets the HTTP method (`'GET'`, `'POST'`, `'PUT'`, `'PATCH'`, `'DELETE'`, `'QUERY'`, `'HEAD'`, `'OPTIONS'`).            |
+| `WithPath(path)`           | Sets the sub-path template on an action (e.g. `'/:id'`, `'/search'`). Also works on resolvers to override `routePath`. |
+| `WithOperation(operation)` | Explicitly sets the GraphQL operation type (`'query'` or `'mutation'`).                                                |
+
+## Status Codes
+
+### Static Default with `WithStatusCode`
+
+Override an action's default HTTP status code declaratively.
+
+```ts
+import { Action, Property, WithStatusCode } from 'pierko';
+import { User } from './user';
+
+export class CreateUserAction extends Action(() => User, WithStatusCode(201)) {
+  @Property(() => String)
+  name!: string;
+
+  async handle() {
+    return Object.assign(new User(), { id: crypto.randomUUID(), name: this.name });
+  }
+}
+```
+
+Combining a returning `Action(() => Type, ...)` with a contentless status code (`101`, `204`, `205`, or `304`) is rejected at both compile time and validation time so invalid configurations fail fast.
+
+### Runtime Override with `this.setStatusCode(code)`
+
+Attach `WithREST(...)` or `WithStatusCode()` (or `WithStatusCode(defaultCode)`) when the success status code depends on runtime logic (for example, returning `201 Created` vs `200 OK` on an upsert, or `202 Accepted` for queued work).
+Inside `handle()`, call `this.setStatusCode(code)` - it returns `this` for chaining and enforces the same contentless status check on returning actions.
+
+Throwing `HttpError` subclasses like `NotFoundError` or `BadRequestError` sets error status codes automatically without needing a trait.
+
+## REST Configuration & Input Binding Traits
+
+By default, `:param` route segments bind to matching field names, `GET`/`DELETE` fields bind to query parameters, and other methods bind to JSON body properties.
+When an action customizes multiple REST settings (route, status code, or field bindings), group them in a single **`WithREST(...)`** trait (recommended to keep the `extends` clause compact) or compose the individual shorthand traits.
+
+Every REST-specific trait (`WithREST`, `WithRoute`, `WithMethod`, `WithPath`, `WithStatusCode`, `WithPathParams`, `WithQuery`, `WithHeaders`, `WithBody`, `WithFullBody`) automatically enables the `'rest'` transport for the action, unless overridden by an explicit `WithTransports`.
+
+| Trait                                  | Description                                                                                                                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WithREST` | Combines REST route options, success `statusCode`, and field bindings into a single trait.  |
+| `WithPathParams` | Binds flat fields to route `:param` segments (e.g. `WithPathParams({ organizationId: 'orgId' })`).                                                                                                             |
+| `WithQuery`      | Binds flat fields to URL query parameters (e.g. a query flag on a `POST` route).                                                                                                                               |
+| `WithHeaders`    | Binds flat fields to HTTP request headers. Bare field names default to kebab-case; explicit mappings preserve casing (e.g. `{ apiKey: 'X-API-Key' }`). |
+| `WithBody`       | Binds flat fields to individual JSON body properties.                                                                                                                                                          |
+| `WithFullBody`                  | Binds a single flat field to the entire parsed JSON request body (object, DTO, or array). Cannot be combined with `WithBody(...)` or other unbound body fields.                                                |
+
+```ts
+import { Action, Property, WithREST } from 'pierko';
+import { User } from './user';
+
+export class ImportUserAction extends Action(
+  () => User,
+  WithREST({
+    method: 'POST',
+    path: '/:orgId/import',
+    statusCode: 201,
+    pathParams: { organizationId: 'orgId' },
+    query: ['dryRun'],
+    headers: { idempotencyKey: 'idempotency-key', apiKey: 'X-API-Key' },
+  }),
+) {
+  @Property(() => String)
+  organizationId!: string;
+
+  @Property(() => String)
+  name!: string;
+
+  @Property(() => Boolean, { defaultValue: false })
+  dryRun!: boolean;
+
+  @Property(() => String)
+  idempotencyKey!: string;
+
+  @Property(() => String)
+  apiKey!: string;
+
+  async handle() {
+    return Object.assign(new User(), { id: crypto.randomUUID(), name: this.name });
+  }
+}
+```
+
+## GraphQL Traits
+
+Fine-tune GraphQL operations and arguments with **`WithGraphQL`** (or its individual traits).
+
+All GraphQL-specific traits automatically enable the `'graphql'` transport for the action, unless overridden by an explicit `WithTransports`.
+
+| Trait | Description |
+| --- | --- |
+| `WithGraphQL` | Combines all GraphQL options into a single trait.|
+| `WithOperation` | Explicitly sets the GraphQL operation type (`'query'` or `'mutation'`). |
+| `WithGraphQLInput` | Overrides GraphQL argument wrapping per action (`false` for flat args, or `{ name, argName, separate, nullable }`). See [GraphQL Input Wrapping](/docs/rest-graphql-and-response-headers#graphql-input-objects-vs-flat-arguments) and the [`transports-and-rest` example](https://github.com/pierko-dev/pierko/tree/main/apps/examples/src/transports-and-rest). |
+| `WithSchemaName` | Overrides the exposed GraphQL field name. |
+| `WithDefaultValue` | Configures a default return value in GraphQL schema metadata. |
+
+```ts
+import { Action, Property, WithDeprecated, WithGraphQL, WithTransports } from 'pierko';
+import { User } from './user';
+
+export class LegacyLookupAction extends Action(
+  () => User,
+  WithGraphQL({ operation: 'query', name: 'legacyUserByEmail', input: { name: 'LegacyLookupInput' } }),
+) {
+  @Property(() => String)
+  email!: string;
+
+  async handle() {
+    // ...
+  }
+}
+```
+
+## Transport-Agnostic Traits
+
+These traits apply across transports and do not change which transports are enabled on the action.
+
+| Trait | Description |
+| --- | --- |
+| `WithNullable` | Marks the return type nullable in schema metadata and widens `handle()`'s return type to include `null`. |
+| `WithConnection` | Wraps `Action(() => Node, WithConnection(...))` in a Connection with pagination args and bound `this.connectionFrom*` helpers. See [Relay Pagination](/docs/relay-pagination-and-global-ids). |
+| `WithDescription` | Attaches a human-readable description to the exposed operation. |
+| `WithDeprecated` | Marks the operation deprecated with a reason string. |
+
+```ts
+import { Action, Property, WithConnection, WithDeprecated, WithDescription, WithNullable } from 'pierko';
+import { User } from './user';
+
+export class ListUsersAction extends Action(
+  () => User,
+  WithConnection(),
+  WithDescription('Returns a Relay-paginated list of users.'),
+) {
+  handle() {
+    return this.connectionFromPromisedTuple(User.findAndCount());
+  }
+}
+
+export class FindUserByEmailAction extends Action(
+  () => User,
+  WithNullable(),
+  WithDescription('Looks up a single user by email address.'),
+  WithDeprecated('Use getUser instead.'),
+) {
+  @Property(() => String)
+  email!: string;
+
+  handle() {
+    return User.findOneBy({ email: this.email });
+  }
+}
+```
+
+## Shared Action & Resolver Traits
+
+These traits can be attached to either an individual Action or a Resolver (where they apply to all actions on that resolver):
+
+- [`WithTransports(...transports)`](/docs/rest-graphql-and-response-headers#controlling-transports) - Explicitly sets the transports exposing a Resolver or Action (`'rest'`, `'graphql'`, or both), overriding defaults and implicit trait opt-ins.
+- [`WithGuards(...guards)`](/docs/guards-and-error-handling#guards) - Runs authorization/precondition guards before `handle()`.
+- [`WithResponseHeaders(headers)`](/docs/rest-graphql-and-response-headers#response-headers--cache-control) - Attaches static HTTP response headers to REST responses.
+- [`WithCacheControl(directive)`](/docs/rest-graphql-and-response-headers#response-headers--cache-control) - Sets the REST `Cache-Control` response header.
+
+## Disabling WIP Actions with `DisabledAction`
+
+During development, use `DisabledAction` to temporarily exclude an action from all transports (both REST and GraphQL) without removing it from its resolver.
+
+```ts
+import { Action, DisabledAction } from 'pierko';
+
+export class ExperimentalSyncAction extends Action(DisabledAction) {
+  handle() {
+    // work in progress
+  }
+}
+```
+
+- `DisabledAction` intentionally omits the `With` prefix so disabled actions stand out visually in code review.
+- During resolver discovery, Pierko emits a `console.warn` reminding you the action is disabled, skips routing/method inference, and omits it from REST and GraphQL.
+- `DisabledAction` always wins - no other trait (including `WithTransports(...)`, `WithREST(...)`, or `WithGraphQL(...)`) can re-enable a disabled action.
+
+## Custom Action Traits & Metadata Inspection
+
+Build reusable action traits with `createActionTrait(patch)` (passing either a partial `ActionMetadataConfig` or an updater `(current) => patch`, and optionally a third `ActionTraitMode` type parameter `'returning'` or `'void'` to restrict compatibility at compile time), and extend `ActionMetadataConfig` via TypeScript module augmentation + `registerActionValidator(...)` for custom fail-fast checks.
+
+```ts
+import { createActionTrait, registerActionValidator } from 'pierko';
+
+declare module 'pierko' {
+  interface ActionMetadataConfig {
+    rateLimit?: number;
+  }
+}
+
+registerActionValidator(({ actionName, metadata }) => {
+  if (metadata.rateLimit !== undefined && metadata.rateLimit <= 0) {
+    throw new Error(`Action "${actionName}" rateLimit must be a positive number.`);
+  }
+});
+
+export const WithRateLimit = (rateLimit: number) => createActionTrait({ rateLimit });
+```
+
+Use `getActionMetadata(ActionClass)` and `validateAction(ActionClass, { fields })` to inspect or validate routes, `:param` segments, REST bindings, transports, status codes, and custom trait metadata in startup checks or unit tests.

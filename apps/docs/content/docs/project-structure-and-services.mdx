@@ -1,0 +1,207 @@
+---
+title: Project Structure & Services
+description: How to structure your app and share business logic.
+---
+
+Pierko provides light folder conventions for automatic discovery while staying unopinionated about how you structure your domain logic and services.
+
+## Recommended Project Structure
+
+When you omit `router.resolvers` or `db.entities`, Pierko automatically looks for `resolvers/` and `entities/` next to your entry module (falling back to `process.cwd()`). If you configure named `db.additionalSources`, each source defaults to `<entitiesDir>/<sourceName>/`.
+
+Colocating each resolver with its actions keeps endpoint code together, while shared business logic lives in plain TypeScript modules under `services/`.
+
+<Callout type="info">
+  Prefer explicit wiring or a feature-first layout over folder discovery? Pass arrays directly to `router.resolvers` and
+  `db.entities` - see [Feature-First Layouts](#feature-first-layouts) below and the [`explicit-imports`
+  example](/docs/examples).
+</Callout>
+
+```files
+src
+├── main.ts
+├── entities
+│   ├── user.ts
+│   └── analytics
+│       └── page-view.ts
+├── objects
+│   └── health-status.ts
+├── inputs
+│   └── user-filter.ts
+├── guards
+│   └── require-auth.ts
+├── services
+│   ├── mail.ts
+│   └── user.ts
+└── resolvers
+    ├── health
+    │   ├── get-health.ts
+    │   └── resolver.ts
+    └── user
+        ├── actions
+        │   ├── list-users.ts
+        │   ├── get-user.ts
+        │   ├── create-user.ts
+        │   ├── delete-user.ts
+        │   └── index.ts
+        └── resolver.ts
+```
+
+## Where Reusable Code Belongs
+
+As your app grows, keep each building block focused on one job.
+
+| What you are writing                                    | Where it belongs                                                                                                                                                          |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Input parsing, validation & transport orchestration** | **Actions** - declare flat `@Property` fields, keep `handle()` thin, and delegate shared work to a service.                                                               |
+| **Business logic shared across multiple actions**       | **Services** - plain TypeScript functions or classes in `services/` (or `<feature>.service.ts`), imported directly by actions.                                            |
+| **Cross-cutting request/response behavior**             | **Traits & Guards** - `createActionTrait(...)`, `WithGuards(...)`, or resolver-level traits for auth, headers, caching, and routes.                                       |
+| **Entity-scoped helpers & queries**                     | Methods on the `Entity` class (or thin query helpers in a service).                                                                                                       |
+| **Response DTOs vs. request payloads**                  | `PierkoObject` in `objects/` for responses/embedded value objects; `PierkoInput` (or `PierkoInput.from(...)`) in `inputs/` for request-only filters, sorts, and payloads. |
+
+## Services in Pierko
+
+Pierko intentionally does **not** ship a `BaseService` class or a mandatory DI container. Plain TypeScript modules give you full type inference, zero decorator or registration boilerplate, simple unit testing, and no framework lock-in.
+
+### Functional Services (Recommended Default)
+
+For most domain logic, export plain functions from a service module and call them from any action that needs them.
+
+```ts
+// src/services/user.service.ts
+import { ConflictError } from 'pierko';
+import { User } from '../entities/user';
+
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+export async function provisionUser(input: { email: string; name: string }) {
+  const email = normalizeEmail(input.email);
+  const existing = await User.findOneBy({ email });
+
+  if (existing) {
+    throw new ConflictError(`Email "${email}" is already registered`, {
+      code: 'EMAIL_TAKEN',
+    });
+  }
+
+  return User.create({ email, name: input.name }).save();
+}
+```
+
+Multiple actions can now stay thin and share the exact same domain rules and error handling across both REST and GraphQL.
+
+```ts
+// src/resolvers/user/actions/create-user.ts
+import { Action, Property, WithStatusCode } from 'pierko';
+import { User } from '../../../entities/user';
+import { provisionUser } from '../../../services/user.service';
+
+export class CreateUserAction extends Action(() => User, WithStatusCode(201)) {
+  @Property(() => String)
+  email!: string;
+
+  @Property(() => String)
+  name!: string;
+
+  async handle() {
+    return provisionUser({ email: this.email, name: this.name });
+  }
+}
+```
+
+```ts
+// src/resolvers/user/actions/invite-user.ts
+import { Action, Property, WithRoute, WithStatusCode } from 'pierko';
+import { User } from '../../../entities/user';
+import { mailService } from '../../../services/mail.service';
+import { provisionUser } from '../../../services/user.service';
+
+export class InviteUserAction extends Action(() => User, WithRoute('POST', '/invite'), WithStatusCode(201)) {
+  @Property(() => String)
+  email!: string;
+
+  @Property(() => String)
+  name!: string;
+
+  async handle() {
+    const user = await provisionUser({ email: this.email, name: this.name });
+    await mailService.sendInvite(user.email);
+
+    return user;
+  }
+}
+```
+
+### Stateful & Class-Based Services
+
+When a service wraps configuration or a third-party client (such as an email provider, payment SDK, or queue client), a class or factory function keeps dependencies explicit and easy to swap in tests.
+
+```ts
+// src/services/mail.service.ts
+export interface MailClient {
+  send(message: { to: string; subject: string; body: string }): Promise<void>;
+}
+
+export class MailService {
+  constructor(private readonly client: MailClient) {}
+
+  async sendInvite(email: string) {
+    await this.client.send({
+      to: email,
+      subject: 'You are invited',
+      body: 'Welcome to the workspace!',
+    });
+  }
+}
+
+export const mailService = new MailService(/* configured provider client */);
+```
+
+Because `MailService` is a plain TypeScript class with no Pierko coupling, you can unit-test it directly by passing a stub `MailClient` into `new MailService(fakeClient)` - no framework bootstrap required.
+
+### Bringing Your Own DI Container
+
+If your team prefers constructor-based dependency injection (for example with `tsyringe`, `awilix`, or `inversify`), you can resolve services from your container inside `handle()` or via a thin helper module without conflicting with Pierko's lifecycle.
+
+## Feature-First Layouts
+
+Folder auto-discovery is completely optional. For larger applications where grouping by domain feature is clearer than grouping by technical layer, pass explicit arrays to `db.entities` and `router.resolvers`.
+
+```files
+src
+├── main.ts
+└── features
+    ├── billing
+    │   ├── invoice.entity.ts
+    │   ├── billing.service.ts
+    │   ├── billing.resolver.ts
+    │   └── actions
+    │       ├── create-invoice.ts
+    │       └── list-invoices.ts
+    └── users
+        ├── user.entity.ts
+        ├── user.service.ts
+        ├── user.resolver.ts
+        └── actions
+            ├── create-user.ts
+            └── get-user.ts
+```
+
+```ts
+// src/main.ts
+import { pierko } from 'pierko';
+import { BillingResolver } from './features/billing/billing.resolver';
+import { Invoice } from './features/billing/invoice.entity';
+import { User } from './features/users/user.entity';
+import { UserResolver } from './features/users/user.resolver';
+
+await pierko({
+  db: {
+    entities: [Invoice, User],
+    mainSource: { type: 'better-sqlite3', database: './app.sqlite', synchronize: true },
+  },
+  router: {
+    resolvers: [BillingResolver, UserResolver],
+  },
+});
+```
