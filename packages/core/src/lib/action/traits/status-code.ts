@@ -8,6 +8,7 @@ import {
 } from '../action.ts';
 import {
   ACTION_METADATA,
+  appendActionTransport,
   getActionMetadata,
   mergeActionMetadata,
   registerActionValidator,
@@ -103,10 +104,10 @@ export type StatusCodeActionHelpers = Pick<StatusCodeHelpers, 'setStatusCode'>;
 export const WithStatusCode = <const Code extends StatusCode | undefined = undefined>(statusCode?: Code) =>
   createActionMixin<{ readonly statusCode: Code }, StatusCodeActionHelpers>((BaseClass) => {
     abstract class StatusCodeAction extends BaseClass {
-      static override [ACTION_METADATA] =
-        statusCode !== undefined
-          ? mergeActionMetadata(BaseClass[ACTION_METADATA], { statusCode })
-          : BaseClass[ACTION_METADATA];
+      static override [ACTION_METADATA] = mergeActionMetadata(BaseClass[ACTION_METADATA], (current) => ({
+        statusCode: statusCode ?? current.statusCode,
+        addedTransports: appendActionTransport(current, 'rest'),
+      }));
     }
 
     Object.defineProperties(StatusCodeAction.prototype, statusCodeHelperDescriptors);

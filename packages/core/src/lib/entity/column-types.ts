@@ -83,7 +83,10 @@ export const applyDefaultColumnTypes = (
   driverType: PierkoDriverType,
   overrides?: PierkoDefaultColumnTypes,
 ) => {
-  const { array, date, json } = { ...DRIVER_COLUMN_DEFAULTS[driverType], ...overrides };
+  const defaults = DRIVER_COLUMN_DEFAULTS[driverType];
+  const array = overrides?.array ?? defaults.array;
+  const date = overrides?.date ?? defaults.date;
+  const json = overrides?.json ?? defaults.json;
   const { columns } = getMetadataArgsStorage();
 
   for (const current of getPrototypeChain(EntityClass)) {

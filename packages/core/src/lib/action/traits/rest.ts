@@ -3,7 +3,13 @@ import type { StatusCode } from 'hono/utils/http-status';
 
 import type { HttpMethod } from '../../types.ts';
 import { createActionMixin, createActionTrait } from '../action.ts';
-import { ACTION_METADATA, type ActionMetadataConfig, mergeActionMetadata, registerActionValidator } from '../metadata.ts';
+import {
+  ACTION_METADATA,
+  type ActionMetadataConfig,
+  appendActionTransport,
+  mergeActionMetadata,
+  registerActionValidator,
+} from '../metadata.ts';
 
 import { extractPathParams, normalizePath } from './route.ts';
 import { type StatusCodeActionHelpers, statusCodeHelperDescriptors } from './status-code.ts';
@@ -44,11 +50,14 @@ export const getActionRestBinding = (metadata: ActionMetadataConfig): ResolvedAc
   fullBody: metadata.rest?.fullBody,
 });
 
+const mergeRecord = (base?: Readonly<Record<string, string>>, patch?: Readonly<Record<string, string>>) =>
+  base && patch ? { ...base, ...patch } : (patch ?? base);
+
 const mergeRestConfig = (base?: ActionRestBindingConfig, patch?: ActionRestBindingConfig): ActionRestBindingConfig => ({
-  headers: { ...base?.headers, ...patch?.headers },
-  query: { ...base?.query, ...patch?.query },
-  pathParams: { ...base?.pathParams, ...patch?.pathParams },
-  body: { ...base?.body, ...patch?.body },
+  headers: mergeRecord(base?.headers, patch?.headers),
+  query: mergeRecord(base?.query, patch?.query),
+  pathParams: mergeRecord(base?.pathParams, patch?.pathParams),
+  body: mergeRecord(base?.body, patch?.body),
   fullBody: patch?.fullBody ?? base?.fullBody,
 });
 
@@ -167,13 +176,26 @@ const normalizeFieldMapping = (args: FieldMappingArgs, defaultTransform: (field:
     : Object.fromEntries(args.map((field) => [field, defaultTransform(field)]));
 
 const createRestTrait = (patch: ActionRestBindingConfig) =>
-  createActionTrait((current) => ({ rest: mergeRestConfig(current.rest, patch) }));
+  createActionTrait((current) => ({
+    rest: mergeRestConfig(current.rest, patch),
+    addedTransports: appendActionTransport(current, 'rest'),
+  }));
 
 /**
  * Configures REST route (`method`, `path`), success `statusCode`, and field bindings (`pathParams`, `query`,
- * `headers`, `body`, `fullBody`) in a single trait, and exposes `this.setStatusCode(code)` inside `handle()`.
+ * `headers`, `body`, `fullBody`) in a single trait, exposes `this.setStatusCode(code)` inside `handle()`,
+ * and automatically opts the action into the `'rest'` transport (unless explicitly overridden by `WithTransports`).
  */
-export const WithREST = ({ body, fullBody, headers, method, path, pathParams, query, statusCode }: WithRESTOptions) =>
+export const WithREST = ({
+  body,
+  fullBody,
+  headers,
+  method,
+  path,
+  pathParams,
+  query,
+  statusCode,
+}: WithRESTOptions = {}) =>
   createActionMixin<Record<never, never>, StatusCodeActionHelpers>((BaseClass) => {
     const restPatch: ActionRestBindingConfig = {
       pathParams: pathParams ? normalizeMappingInput(pathParams) : undefined,
@@ -189,6 +211,7 @@ export const WithREST = ({ body, fullBody, headers, method, path, pathParams, qu
         path: path !== undefined ? normalizePath(path) : current.path,
         statusCode: statusCode ?? current.statusCode,
         rest: mergeRestConfig(current.rest, restPatch),
+        addedTransports: appendActionTransport(current, 'rest'),
       }));
     }
 

@@ -50,9 +50,11 @@ export type PierkoConventionsOptions = {
 export type PierkoDefaultsOptions = {
   /**
    * Default transports enabled for resolvers and actions that do not specify `WithTransports(...)`
-   * (default: `['rest', 'graphql']`). Set to `[]` to require explicit `WithTransports(...)` on every
-   * non-disabled resolver or action.
-   * Precedence: Action `WithTransports` > Resolver `WithTransports` > `defaults.transports`.
+   * (default: `['rest', 'graphql']`). Set to `[]` to require explicit transport opt-in via
+   * `WithREST(...)`, `WithGraphQL(...)`, other transport-specific traits, or `WithTransports(...)`
+   * on every non-disabled resolver or action.
+   * Precedence: Action `WithTransports` > Resolver `WithTransports` > `defaults.transports` (with
+   * transport-specific traits additively opting into their transport unless `WithTransports` is set).
    */
   transports?: ReadonlyArray<PierkoTransport>;
   /**

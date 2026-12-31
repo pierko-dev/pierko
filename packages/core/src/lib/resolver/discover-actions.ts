@@ -19,7 +19,7 @@ import {
 import type { PropertyMetadata } from '../entity/property.ts';
 import { getResolverGuards, type PierkoGuard } from '../traits/guards.ts';
 import { getResolverResponseHeaders } from '../traits/response.ts';
-import { getResolverTransports } from '../traits/transports.ts';
+import { getResolverAddedTransports, getResolverTransports } from '../traits/transports.ts';
 import type { HttpMethod, OperationType, PierkoTransport } from '../types.ts';
 
 import type { BaseResolver, PierkoResolver } from './resolver.ts';
@@ -201,7 +201,10 @@ export const discoverResolverActions = (
 
   const resolverGuards = getResolverGuards(ResolverClass);
   const resolverTransports = getResolverTransports(ResolverClass);
+  const resolverAddedTransports = getResolverAddedTransports(ResolverClass);
   const resolverResponseHeaders = getResolverResponseHeaders(ResolverClass);
+  const inheritedTransports =
+    resolverTransports ?? [...new Set([...normalizedDefaults.transports, ...resolverAddedTransports])];
 
   return Object.entries(resolverInstance)
     .filter((entry): entry is [string, PierkoAction] => isPierkoAction(entry[1]))
@@ -219,11 +222,11 @@ export const discoverResolverActions = (
 
       const transports = metadata.hasExplicitTransports
         ? metadata.transports
-        : (resolverTransports ?? normalizedDefaults.transports);
+        : [...new Set([...inheritedTransports, ...metadata.addedTransports])];
 
       if (transports.length === 0) {
         throw new Error(
-          `Action "${ResolverClass.name}.${name}" has no enabled transports; configure defaults.transports or add WithTransports(...) (or DisabledAction).`,
+          `Action "${ResolverClass.name}.${name}" has no enabled transports; configure defaults.transports, add WithREST(...)/WithGraphQL(...)/WithTransports(...), or mark it DisabledAction.`,
         );
       }
 

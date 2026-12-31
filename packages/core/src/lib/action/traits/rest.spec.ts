@@ -32,6 +32,7 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
       headers: { idempotencyKey: 'idempotency-key', apiKey: 'X-API-Key' },
       body: { name: 'name', displayName: 'display_name' },
     });
+    expect(getActionMetadata(RestBoundAction).addedTransports).toEqual(['rest']);
   });
 
   it('binds a single field to the full JSON body via WithFullBody', () => {
@@ -42,9 +43,20 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
     }
 
     expect(getActionRestBinding(getActionMetadata(FullBodyAction)).fullBody).toBe('payload');
+    expect(getActionMetadata(FullBodyAction).addedTransports).toEqual(['rest']);
   });
 
-  it('groups method, path, statusCode, field bindings, and setStatusCode() in a single WithREST(...) trait', () => {
+  it('supports bare WithREST() opt-in and groups method, path, statusCode, field bindings, and setStatusCode()', () => {
+    class BareRestAction extends Action(WithREST()) {
+      handle() {
+        this.setStatusCode(202);
+      }
+    }
+
+    expect(getActionMetadata(BareRestAction).addedTransports).toEqual(['rest']);
+    const bareInstance = new BareRestAction();
+    bareInstance.handle();
+    expect(getActionStatusCode(bareInstance)).toBe(202);
     class GroupedRestAction extends Action(
       WithREST({
         method: 'POST',
@@ -84,6 +96,7 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
       method: 'POST',
       path: '/orgs/:orgId/items',
       statusCode: 202,
+      addedTransports: ['rest'],
     });
     expect(getActionRestBinding(groupedMeta)).toEqual({
       pathParams: { organizationId: 'orgId' },

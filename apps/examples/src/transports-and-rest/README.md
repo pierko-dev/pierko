@@ -7,7 +7,7 @@ Showcases fine-grained transport selection, explicit REST parameter bindings, re
 - **`WithTransports`**: dual REST + GraphQL (default), GraphQL-only (`LegacyListAction`), and REST-only (`PublishWebhookAction`).
 - **REST route & parameter bindings**: `WithPath`, `WithRoute`, `WithREST`, `WithFullBody`, and `PierkoInput.from(...)`.
 - **Response metadata**: `WithResponseHeaders` (Resolver + Action level), `WithCacheControl`, `WithStatusCode(202)`, and runtime `this.setStatusCode(201 | 200)`.
-- **GraphQL schema traits**: `WithDescription`, `WithDeprecated`, `WithSchemaName`, and `WithNullable`.
+- **GraphQL traits**: `WithGraphQL`, `WithDescription`, `WithDeprecated`, and `WithNullable`.
 - **`DisabledAction`**: excludes an action from every transport and emits a startup warning.
 
 ## Run
