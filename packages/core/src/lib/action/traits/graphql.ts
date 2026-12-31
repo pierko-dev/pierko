@@ -1,6 +1,6 @@
 import type { OperationType } from '../../types.ts';
 import { createActionTrait } from '../action.ts';
-import { registerActionValidator } from '../metadata.ts';
+import { appendActionTransport, registerActionValidator } from '../metadata.ts';
 
 export type WithGraphQLInputOptions = {
   /** Override the generated GraphQL `@InputType` name (default: `${pascalCase(fieldName)}Input`). */
@@ -17,6 +17,17 @@ export type WithGraphQLInputOptions = {
 };
 
 export type ActionGraphQLInputConfig = false | WithGraphQLInputOptions;
+
+export type WithGraphQLOptions = {
+  /** GraphQL operation type (`'query'` or `'mutation'`; same as `WithOperation(...)`). */
+  operation?: OperationType;
+  /** GraphQL argument wrapping (`false` for flat args, or `{ name, argName, separate, nullable }`; same as `WithGraphQLInput(...)`). */
+  input?: ActionGraphQLInputConfig;
+  /** GraphQL field name override (same as `WithSchemaName(...)`). */
+  name?: string;
+  /** Default return value in GraphQL schema metadata (same as `WithDefaultValue(...)`). */
+  defaultValue?: unknown;
+};
 
 declare module '../metadata.ts' {
   interface ActionMetadataConfig {
@@ -40,16 +51,39 @@ registerActionValidator(({ actionName, declaredFields, metadata }) => {
 });
 
 /**
- * Overrides GraphQL argument style for this Action (REST bindings are unaffected):
+ * Configures GraphQL operation (`operation`), argument wrapping (`input`), field `name`,
+ * and `defaultValue` in a single trait, and automatically opts the action into the `'graphql'`
+ * transport (unless explicitly overridden by `WithTransports`).
+ */
+export const WithGraphQL = ({ defaultValue, input, name, operation }: WithGraphQLOptions = {}) =>
+  createActionTrait((current) => ({
+    operation: operation ?? current.operation,
+    graphqlInput: input !== undefined ? input : current.graphqlInput,
+    schemaName: name ?? current.schemaName,
+    defaultValue: defaultValue !== undefined ? defaultValue : current.defaultValue,
+    addedTransports: appendActionTransport(current, 'graphql'),
+  }));
+
+/**
+ * Overrides GraphQL argument style for this Action (REST bindings are unaffected)
+ * and automatically opts the action into the `'graphql'` transport:
  * - `WithGraphQLInput()` — wraps `@Property` fields into a single `input: <FieldName>Input!` argument.
  * - `WithGraphQLInput(false)` — exposes `@Property` fields as flat GraphQL arguments (opts out of global `'mutations'` / `'input'` defaults).
  * - `WithGraphQLInput({ name, argName, separate, nullable })` — customizes the generated input type or lifts specific/path args outside `input`.
  */
-export const WithGraphQLInput = (options: false | WithGraphQLInputOptions = {}) =>
-  createActionTrait({ graphqlInput: options });
+export const WithGraphQLInput = (options: ActionGraphQLInputConfig = {}) =>
+  createActionTrait((current) => ({
+    graphqlInput: options,
+    addedTransports: appendActionTransport(current, 'graphql'),
+  }));
 
 /**
- * Explicitly configures the GraphQL operation type (`'query'` or `'mutation'`).
+ * Explicitly configures the GraphQL operation type (`'query'` or `'mutation'`)
+ * and automatically opts the action into the `'graphql'` transport.
  * When omitted, Pierko infers the operation from the action's REST method and naming conventions.
  */
-export const WithOperation = (operation: OperationType) => createActionTrait({ operation });
+export const WithOperation = (operation: OperationType) =>
+  createActionTrait((current) => ({
+    operation,
+    addedTransports: appendActionTransport(current, 'graphql'),
+  }));

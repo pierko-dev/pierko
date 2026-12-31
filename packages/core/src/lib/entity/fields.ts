@@ -92,17 +92,16 @@ const toDerivedProperty = (
   { defaultValue, name, nullable, options, type }: PropertyMetadata,
   partial: boolean,
 ): PropertyMetadata => {
-  const field = { ...options.field };
-
   if (partial) {
-    if ('defaultValue' in field) {
-      delete field.defaultValue;
-    }
+    const field =
+      options.field && 'defaultValue' in options.field
+        ? Object.fromEntries(Object.entries(options.field).filter(([key]) => key !== 'defaultValue'))
+        : options.field;
 
     return { name, type, nullable: true, options: { nullable: true, field } };
   }
 
-  return { name, type, nullable, defaultValue, options: { nullable, defaultValue, field } };
+  return { name, type, nullable, defaultValue, options: { nullable, defaultValue, field: options.field } };
 };
 
 export const copySelectedProperties = <

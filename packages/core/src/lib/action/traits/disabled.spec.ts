@@ -9,6 +9,8 @@ import { Action } from '../action.ts';
 import { getActionMetadata, validateAction } from '../metadata.ts';
 
 import { DisabledAction } from './disabled.ts';
+import { WithGraphQL } from './graphql.ts';
+import { WithREST } from './rest.ts';
 
 describe('DisabledAction', () => {
   it('marks an action as disabled and passes validation', () => {
@@ -22,16 +24,35 @@ describe('DisabledAction', () => {
     expect(metadata.disabled).toBe(true);
   });
 
-  it('can be overridden by a subsequent WithTransports(...) trait', () => {
-    class NowEnabledAction extends Action(DisabledAction, WithTransports('rest')) {
+  it('cannot be overridden by WithTransports(...), WithREST(...), or WithGraphQL(...) in any order', () => {
+    class DisabledThenTransports extends Action(DisabledAction, WithTransports('rest')) {
       handle() {
         // noop
       }
     }
 
-    const metadata = getActionMetadata(NowEnabledAction);
-    expect(metadata.disabled).toBe(false);
-    expect(metadata.transports).toEqual(['rest']);
+    class TransportsThenDisabled extends Action(WithTransports('rest'), DisabledAction) {
+      handle() {
+        // noop
+      }
+    }
+
+    class DisabledThenRest extends Action(DisabledAction, WithREST({ method: 'GET', path: '/test' })) {
+      handle() {
+        // noop
+      }
+    }
+
+    class DisabledThenGraphql extends Action(DisabledAction, WithGraphQL({ operation: 'query' })) {
+      handle() {
+        // noop
+      }
+    }
+
+    expect(getActionMetadata(DisabledThenTransports).disabled).toBe(true);
+    expect(getActionMetadata(TransportsThenDisabled).disabled).toBe(true);
+    expect(getActionMetadata(DisabledThenRest).disabled).toBe(true);
+    expect(getActionMetadata(DisabledThenGraphql).disabled).toBe(true);
   });
 
   it('skips routing and emits a console warning during resolver discovery', async () => {

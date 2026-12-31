@@ -1,4 +1,5 @@
 import { createActionTrait } from '../action.ts';
+import { appendActionTransport } from '../metadata.ts';
 
 declare module '../metadata.ts' {
   interface ActionMetadataConfig {
@@ -21,9 +22,13 @@ export const WithNullable = () => createActionTrait<{ readonly nullable: true }>
 export const WithDeprecated = (deprecationReason: string) => createActionTrait({ deprecationReason });
 
 /**
- * Overrides the exposed schema/operation name (e.g. GraphQL field name).
+ * Overrides the exposed GraphQL field name and automatically opts the action into the `'graphql'` transport.
  */
-export const WithSchemaName = (schemaName: string) => createActionTrait({ schemaName });
+export const WithSchemaName = (schemaName: string) =>
+  createActionTrait((current) => ({
+    schemaName,
+    addedTransports: appendActionTransport(current, 'graphql'),
+  }));
 
 /**
  * Attaches a human-readable description to the action (exposed in GraphQL/OpenAPI metadata).
@@ -31,6 +36,11 @@ export const WithSchemaName = (schemaName: string) => createActionTrait({ schema
 export const WithDescription = (description: string) => createActionTrait({ description });
 
 /**
- * Configures a default return value in GraphQL schema metadata.
+ * Configures a default return value in GraphQL schema metadata
+ * and automatically opts the action into the `'graphql'` transport.
  */
-export const WithDefaultValue = (defaultValue: unknown) => createActionTrait({ defaultValue });
+export const WithDefaultValue = (defaultValue: unknown) =>
+  createActionTrait((current) => ({
+    defaultValue,
+    addedTransports: appendActionTransport(current, 'graphql'),
+  }));

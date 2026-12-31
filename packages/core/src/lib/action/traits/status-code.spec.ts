@@ -19,7 +19,10 @@ describe('WithStatusCode', () => {
       }
     }
 
-    expect(getActionMetadata(AcceptedAction).statusCode).toBe(202);
+    expect(getActionMetadata(AcceptedAction)).toMatchObject({
+      statusCode: 202,
+      addedTransports: ['rest'],
+    });
     expect(getActionStatusCode(new AcceptedAction())).toBe(202);
 
     class OverriddenReturningAction extends Action.Returning(() => CreatedDto, WithStatusCode(204), WithStatusCode(201)) {
@@ -45,6 +48,7 @@ describe('WithStatusCode', () => {
     }
 
     expect(getActionMetadata(DynamicStatusAction).statusCode).toBeUndefined();
+    expect(getActionMetadata(DynamicStatusAction).addedTransports).toEqual(['rest']);
 
     const defaultInstance = new DynamicStatusAction();
     defaultInstance.handle();

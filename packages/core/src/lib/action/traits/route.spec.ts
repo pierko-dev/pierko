@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Entity, Property } from '../../entity/index.ts';
 import { Resolver } from '../../resolver/index.ts';
-import { getResolverTransports, WithTransports } from '../../traits/transports.ts';
+import { getResolverAddedTransports, getResolverTransports, WithTransports } from '../../traits/transports.ts';
 import { Action } from '../action.ts';
 import { getActionMetadata } from '../metadata.ts';
 
@@ -25,6 +25,7 @@ describe('WithPath, WithMethod, and WithRoute', () => {
     expect(getActionMetadata(SubPathAction)).toMatchObject({
       path: '/items/:id',
       method: 'PATCH',
+      addedTransports: ['rest'],
     });
     expect(extractPathParams(getActionMetadata(SubPathAction).path)).toEqual(['id']);
 
@@ -37,6 +38,7 @@ describe('WithPath, WithMethod, and WithRoute', () => {
     expect(getActionMetadata(RootPathAction)).toMatchObject({
       path: '/',
       method: 'GET',
+      addedTransports: ['rest'],
     });
   });
 
@@ -53,6 +55,8 @@ describe('WithPath, WithMethod, and WithRoute', () => {
 
     expect(getResolverTransports(PathedA)).toEqual(['rest']);
     expect(getResolverTransports(PathedB)).toEqual(['graphql']);
+    expect(getResolverAddedTransports(RootPathed)).toEqual(['rest']);
+    expect(getResolverAddedTransports(PathedB)).toEqual(['rest']);
   });
 
   it('enforces target typing at compile time', () => {

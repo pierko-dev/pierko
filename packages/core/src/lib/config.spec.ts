@@ -63,7 +63,7 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('applies defaults.transports globally and lets Resolver and Action WithTransports override with Action > Resolver > Global precedence', async () => {
-    class DefaultedAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/defaulted')) {
+    class DefaultedAction extends Action.Returning(() => ItemDto) {
       handle() {
         return ItemDto.create({ id: '1', label: 'defaulted' });
       }
@@ -105,13 +105,13 @@ describe('Pierko configuration defaults and overrides', () => {
     });
 
     // DefaultResolver.getDefaulted inherits global ['rest'] -> REST works, absent from GraphQL
-    expect((await app.request('/default/defaulted')).status).toBe(200);
+    expect((await app.request('/default')).status).toBe(200);
 
     // DefaultResolver.getOptInGraphql overrides global ['rest'] -> absent from REST, works on GraphQL
     expect((await app.request('/default/gql-only')).status).toBe(404);
 
     // GraphqlFirstResolver overrides global ['rest'] with ['graphql'] -> getFromResolver absent on REST
-    expect((await app.request('/graphql-first/defaulted')).status).toBe(404);
+    expect((await app.request('/graphql-first')).status).toBe(404);
 
     // GraphqlFirstResolver.getDualOverride overrides Resolver ['graphql'] with ['rest', 'graphql'] -> works on REST
     expect((await app.request('/graphql-first/both')).status).toBe(200);
@@ -166,18 +166,14 @@ describe('Pierko configuration defaults and overrides', () => {
     expect((await app.request('/graphql', { method: 'POST' })).status).toBe(404);
   });
 
-  it('supports opt-in defaults.transports: [] by requiring explicit WithTransports(...) on non-disabled actions', async () => {
-    class UnboundAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/unbound')) {
+  it('supports opt-in defaults.transports: [] by requiring transport traits or WithTransports(...) on non-disabled actions', async () => {
+    class UnboundAction extends Action.Returning(() => ItemDto) {
       handle() {
         return ItemDto.create({ id: '1', label: 'unbound' });
       }
     }
 
-    class ExplicitRestAction extends Action.Returning(
-      () => ItemDto,
-      WithRoute('GET', '/explicit'),
-      WithTransports('rest'),
-    ) {
+    class ExplicitRestAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/explicit')) {
       handle() {
         return ItemDto.create({ id: '2', label: 'explicit' });
       }
@@ -218,7 +214,7 @@ describe('Pierko configuration defaults and overrides', () => {
         '[pierko] Action "OptInActionResolver.wip" is marked with DisabledAction and is not bound to any transport.',
       );
       expect((await app.request('/opt-in-action/explicit')).status).toBe(200);
-      expect((await app.request('/opt-in/unbound')).status).toBe(404);
+      expect((await app.request('/opt-in')).status).toBe(404);
 
       const gqlRes = await app.request('/graphql', {
         method: 'POST',

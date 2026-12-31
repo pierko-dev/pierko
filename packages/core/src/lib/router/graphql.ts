@@ -392,19 +392,17 @@ const buildGraphqlResolverClass = (
     const argSlots = buildArgSlots(action, fieldName, inputStyle, liftPathArgs);
 
     const handler = async (...args: Array<unknown>) => {
-      const rawInput = argSlots.reduce<Record<string, unknown>>((acc, slot, index) => {
-        const value = args[index];
+      const rawInput = Object.fromEntries(
+        argSlots.flatMap((slot, index) => {
+          const value = args[index];
 
-        if (slot.kind === 'field') {
-          return { ...acc, [slot.property.name]: value };
-        }
+          if (slot.kind === 'field') {
+            return [[slot.property.name, value]];
+          }
 
-        if (value && typeof value === 'object') {
-          return { ...acc, ...value };
-        }
-
-        return acc;
-      }, {});
+          return value && typeof value === 'object' ? Object.entries(value) : [];
+        }),
+      );
 
       const gqlContext = args[argSlots.length] as { request?: Request } | undefined;
 

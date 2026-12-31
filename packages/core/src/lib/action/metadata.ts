@@ -30,6 +30,7 @@ export type ExtractActionReturn<ReturnTypeRef extends ActionReturnTypeRef> = Ret
 export interface ActionMetadataConfig {
   returnType?: ActionReturnTypeFactory;
   transports?: ReadonlyArray<PierkoTransport>;
+  addedTransports?: ReadonlyArray<PierkoTransport>;
   guards?: ReadonlyArray<PierkoGuard>;
 }
 
@@ -37,7 +38,7 @@ export type ActionMetadataPatch =
   | Partial<ActionMetadataConfig>
   | ((current: ActionMetadataConfig) => Partial<ActionMetadataConfig>);
 
-type RequiredActionMetadataKeys = 'guards' | 'transports';
+type RequiredActionMetadataKeys = 'addedTransports' | 'guards' | 'transports';
 
 export type ResolvedActionMetadata = Omit<ActionMetadataConfig, RequiredActionMetadataKeys> &
   Required<Pick<ActionMetadataConfig, RequiredActionMetadataKeys>> & {
@@ -62,7 +63,16 @@ export type ActionMetadataHolder = {
 };
 
 const EMPTY_GUARDS = [] satisfies ReadonlyArray<PierkoGuard>;
+const EMPTY_TRANSPORTS = [] satisfies ReadonlyArray<PierkoTransport>;
 const actionValidators = new Set<ActionValidator>();
+
+/**
+ * Returns the deduplicated list of `addedTransports` with `transport` appended.
+ */
+export const appendActionTransport = (current: ActionMetadataConfig, transport: PierkoTransport) =>
+  current.addedTransports?.includes(transport)
+    ? current.addedTransports
+    : [...(current.addedTransports ?? EMPTY_TRANSPORTS), transport];
 
 /**
  * Registers a validator invoked by `validateAction(...)` so traits can validate their own metadata.
@@ -83,6 +93,7 @@ export const getActionMetadata = (ActionClass: ActionMetadataHolder): ResolvedAc
   return {
     ...base,
     transports: base.transports ?? DEFAULT_ACTION_TRANSPORTS,
+    addedTransports: base.addedTransports ?? EMPTY_TRANSPORTS,
     hasExplicitTransports: base.transports !== undefined,
     guards: base.guards ?? EMPTY_GUARDS,
   };

@@ -1,17 +1,19 @@
-import { Action, WithDeprecated, WithDescription, WithOperation, WithSchemaName, WithTransports } from 'pierko';
+import { Action, WithDeprecated, WithDescription, WithGraphQL, WithTransports } from 'pierko';
 
 import { Article } from '../../objects/article.js';
 import { articles } from '../../store/articles.js';
 
 /**
- * Exposed only on GraphQL (`WithTransports('graphql')`), renamed in the schema via
- * `WithSchemaName`, and flagged with `WithDeprecated`.
+ * GraphQL-only query configured via `WithGraphQL(...)` (`operation: 'query'`, `name: 'allArticlesLegacy'`)
+ * and flagged with `WithDeprecated`.
+ *
+ * `WithTransports('graphql')` is needed here to explicitly disable REST, which is enabled by default
+ * (and inherited from `ArticleResolver`'s `WithPath('/articles')`) since `WithGraphQL(...)` is additive.
  */
 export class LegacyListAction extends Action.Returning(
   () => [Article],
   WithTransports('graphql'),
-  WithOperation('query'),
-  WithSchemaName('allArticlesLegacy'),
+  WithGraphQL({ operation: 'query', name: 'allArticlesLegacy' }),
   WithDeprecated('Use listArticles instead.'),
   WithDescription('Legacy GraphQL-only query kept for backwards compatibility.'),
 ) {

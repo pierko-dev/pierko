@@ -65,12 +65,11 @@ const resolverResponseHeadersRegistry = new WeakMap<object, Record<string, strin
  * with derived declarations overriding ancestor declarations for the same header name.
  */
 export const getResolverResponseHeaders = (ResolverClass: PierkoResolver) =>
-  getPrototypeChain(ResolverClass)
-    .reverse()
-    .reduce<Record<string, string>>(
-      (merged, current) => ({ ...merged, ...resolverResponseHeadersRegistry.get(current) }),
-      {},
-    );
+  Object.fromEntries(
+    getPrototypeChain(ResolverClass)
+      .reverse()
+      .flatMap((current) => Object.entries(resolverResponseHeadersRegistry.get(current) ?? {})),
+  );
 
 export type PierkoResponseHeadersTrait = PierkoSharedTrait;
 

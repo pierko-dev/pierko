@@ -1,7 +1,8 @@
 import type { BaseResolver, PierkoResolverTrait } from '../../resolver/resolver.ts';
+import { registerResolverAddedTransport } from '../../traits/transports.ts';
 import type { HttpMethod } from '../../types.ts';
 import { createActionTrait, isPierkoAction, type PierkoActionTrait } from '../action.ts';
-import { registerActionValidator } from '../metadata.ts';
+import { appendActionTransport, registerActionValidator } from '../metadata.ts';
 
 declare module '../metadata.ts' {
   interface ActionMetadataConfig {
@@ -51,13 +52,17 @@ export type PierkoPathTrait = PierkoActionTrait & PierkoResolverTrait<Record<nev
 
 /**
  * Configures the REST path for a Resolver (base `routePath`, e.g. `'/api/v1/users'`)
- * or an Action (sub-path template, e.g. `'/:id'`, `'/search'`).
+ * or an Action (sub-path template, e.g. `'/:id'`, `'/search'`), and automatically opts it
+ * into the `'rest'` transport (unless explicitly overridden by `WithTransports`).
  * On Actions, `:param` segments bind by name to matching flat input fields.
  */
 export const WithPath = (path: string) => {
   const actionPath = normalizePath(path);
   const resolverBasePath = normalizeBasePath(path);
-  const actionTrait = createActionTrait({ path: actionPath });
+  const actionTrait = createActionTrait((current) => ({
+    path: actionPath,
+    addedTransports: appendActionTransport(current, 'rest'),
+  }));
 
   const dualTrait = (BaseClass: unknown) => {
     if (isPierkoAction(BaseClass)) {
@@ -70,6 +75,8 @@ export const WithPath = (path: string) => {
       }
     }
 
+    registerResolverAddedTransport(PathResolver, 'rest');
+
     return PathResolver;
   };
 
@@ -77,12 +84,22 @@ export const WithPath = (path: string) => {
 };
 
 /**
- * Configures the HTTP method for the action (e.g. `'GET'`, `'POST'`, `'PATCH'`, `'DELETE'`).
+ * Configures the HTTP method for the action (e.g. `'GET'`, `'POST'`, `'PATCH'`, `'DELETE'`)
+ * and automatically opts the action into the `'rest'` transport.
  */
-export const WithMethod = (method: HttpMethod) => createActionTrait({ method });
+export const WithMethod = (method: HttpMethod) =>
+  createActionTrait((current) => ({
+    method,
+    addedTransports: appendActionTransport(current, 'rest'),
+  }));
 
 /**
- * Convenience trait configuring both the HTTP method and REST route path template.
+ * Convenience trait configuring both the HTTP method and REST route path template,
+ * and automatically opting the action into the `'rest'` transport.
  */
 export const WithRoute = (method: HttpMethod, path: string) =>
-  createActionTrait({ method, path: normalizePath(path) });
+  createActionTrait((current) => ({
+    method,
+    path: normalizePath(path),
+    addedTransports: appendActionTransport(current, 'rest'),
+  }));

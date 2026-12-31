@@ -44,7 +44,21 @@ describe('Schema metadata action traits (WithNullable, WithDeprecated, WithSchem
       description: 'Returns a nullable summary',
       deprecationReason: 'Use summaryV2 instead',
       defaultValue: null,
+      addedTransports: ['rest', 'graphql'],
     });
+
+    class AgnosticAction extends Action.Returning(
+      () => SchemaSummary,
+      WithNullable(),
+      WithDescription('Agnostic'),
+      WithDeprecated('Old'),
+    ) {
+      handle() {
+        return null;
+      }
+    }
+
+    expect(getActionMetadata(AgnosticAction).addedTransports).toEqual([]);
   });
 
   it('exposes WithDescription, WithDeprecated, and WithSchemaName through GraphQL introspection', async () => {

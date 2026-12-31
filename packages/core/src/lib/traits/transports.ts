@@ -5,6 +5,15 @@ import { getPrototypeChain } from '../utils/index.ts';
 import { createActionResolverTrait, type PierkoSharedTrait } from './shared.ts';
 
 const resolverTransportsRegistry = new WeakMap<object, ReadonlyArray<PierkoTransport>>();
+const resolverAddedTransportsRegistry = new WeakMap<object, PierkoTransport>();
+
+/**
+ * Registers a transport automatically opted into by a transport-specific Resolver trait
+ * (such as `WithPath(...)`).
+ */
+export const registerResolverAddedTransport = (ResolverSubclass: object, transport: PierkoTransport) => {
+  resolverAddedTransportsRegistry.set(ResolverSubclass, transport);
+};
 
 /**
  * Returns the transports explicitly configured on a Resolver class or its closest ancestor,
@@ -18,11 +27,26 @@ export const getResolverTransports = (ResolverClass: PierkoResolver) => {
   return transports ? [...transports] : undefined;
 };
 
+/**
+ * Returns the deduplicated transports automatically added to a Resolver class (and its ancestors)
+ * by transport-specific traits such as `WithPath(...)`.
+ */
+export const getResolverAddedTransports = (ResolverClass: PierkoResolver) => [
+  ...new Set(
+    getPrototypeChain(ResolverClass)
+      .reverse()
+      .map((current) => resolverAddedTransportsRegistry.get(current))
+      .filter((value): value is PierkoTransport => value !== undefined),
+  ),
+];
+
 export type PierkoTransportsTrait = PierkoSharedTrait;
 
 /**
- * Configures which transports expose a Resolver (all of its actions unless overridden)
+ * Explicitly configures the exact transports exposing a Resolver (all of its actions unless overridden)
  * or an individual Action (`'rest'`, `'graphql'`, or both).
+ * Overrides any transports implicitly added by transport-specific traits (`WithREST`, `WithGraphQL`, etc.),
+ * but never re-enables a `DisabledAction`.
  * Precedence: Action `WithTransports` > Resolver `WithTransports` > global `defaults.transports`.
  */
 export const WithTransports = (...transports: ReadonlyArray<PierkoTransport>): PierkoTransportsTrait => {
@@ -32,7 +56,7 @@ export const WithTransports = (...transports: ReadonlyArray<PierkoTransport>): P
     throw new Error('WithTransports(...) requires at least one transport ("rest" or "graphql").');
   }
 
-  return createActionResolverTrait({ transports: unique, disabled: false }, (ResolverSubclass) => {
+  return createActionResolverTrait({ transports: unique }, (ResolverSubclass) => {
     resolverTransportsRegistry.set(ResolverSubclass, unique);
   });
 };
