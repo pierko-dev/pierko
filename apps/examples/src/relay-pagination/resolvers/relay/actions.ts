@@ -25,7 +25,7 @@ export class GlobalIdPayload extends PierkoObject {
  * In GraphQL, `Book.count()` is ONLY executed when the client selects `totalCount`.
  * In REST, Pierko automatically awaits the thunk before serializing JSON.
  */
-export class ListBooksAction extends Action.Returning(() => Book, WithConnection()) {
+export class ListBooksAction extends Action(() => Book, WithConnection()) {
   async handle() {
     const books = await Book.find({ order: { year: 'ASC' } });
 
@@ -38,7 +38,7 @@ export class ListBooksAction extends Action.Returning(() => Book, WithConnection
   }
 }
 
-export class GetBookGlobalIdAction extends Action.Returning(() => GlobalIdPayload, WithPath('/:id/global-id')) {
+export class GetBookGlobalIdAction extends Action(() => GlobalIdPayload, WithPath('/:id/global-id')) {
   @Property(() => String)
   id!: string;
 
@@ -53,7 +53,7 @@ export class GetBookGlobalIdAction extends Action.Returning(() => GlobalIdPayloa
   }
 }
 
-export class GetBookByGlobalIdAction extends Action.Returning(() => Book, WithPath('/node/:globalId')) {
+export class GetBookByGlobalIdAction extends Action(() => Book, WithPath('/node/:globalId')) {
   @Property(() => String)
   globalId!: string;
 
@@ -78,7 +78,7 @@ export class GetBookByGlobalIdAction extends Action.Returning(() => Book, WithPa
  * Uses `WithTotalCount('nullable')`: `totalCount` is computed only when `includeTotal` is true,
  * otherwise `null` is returned without running a count query.
  */
-export class ListReviewsAction extends Action.Returning(
+export class ListReviewsAction extends Action(
   () => Review,
   WithConnection({ pagination: { direction: 'forward' } }),
 ) {
@@ -96,7 +96,7 @@ export class ListReviewsAction extends Action.Returning(
  * Uses `WithTotalCount(false)` and `this.connectionFromArray`: `totalCount` is omitted from
  * both the GraphQL schema and REST JSON responses.
  */
-export class ListActivityEventsAction extends Action.Returning(
+export class ListActivityEventsAction extends Action(
   () => ActivityEvent,
   WithConnection({ pagination: { direction: 'forward' } }),
 ) {

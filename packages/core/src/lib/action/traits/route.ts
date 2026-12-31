@@ -1,7 +1,7 @@
-import type { BaseResolver, PierkoResolverTrait } from '../../resolver/resolver.ts';
+import { type BaseResolver, markResolverTrait, type PierkoResolverTrait } from '../../resolver/resolver.ts';
 import { registerResolverAddedTransport } from '../../traits/transports.ts';
 import type { HttpMethod } from '../../types.ts';
-import { createActionTrait, isPierkoAction, type PierkoActionTrait } from '../action.ts';
+import { createActionTrait, isPierkoAction, markActionTrait, type PierkoActionTrait } from '../action.ts';
 import { appendActionTransport, registerActionValidator } from '../metadata.ts';
 
 declare module '../metadata.ts' {
@@ -80,7 +80,7 @@ export const WithPath = (path: string) => {
     return PathResolver;
   };
 
-  return dualTrait as PierkoPathTrait;
+  return markResolverTrait(markActionTrait(dualTrait)) as unknown as PierkoPathTrait;
 };
 
 /**

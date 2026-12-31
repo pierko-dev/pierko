@@ -2,7 +2,7 @@ import { Action, Property, WithMethod, WithStatusCode } from 'pierko';
 
 import { PageView } from '../../entities/analytics/page-view.js';
 
-export class ListPageViewsAction extends Action.Returning(() => [PageView]) {
+export class ListPageViewsAction extends Action(() => [PageView]) {
   @Property(() => String, { nullable: true })
   postId?: string | null;
 
@@ -15,7 +15,7 @@ export class ListPageViewsAction extends Action.Returning(() => [PageView]) {
   }
 }
 
-export class RecordPageViewAction extends Action.Returning(() => PageView, WithMethod('POST'), WithStatusCode(201)) {
+export class RecordPageViewAction extends Action(() => PageView, WithMethod('POST'), WithStatusCode(201)) {
   @Property(() => String)
   postId!: string;
 

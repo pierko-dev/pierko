@@ -3,13 +3,13 @@ import { Action, NotFoundError, Property, WithStatusCode } from 'pierko';
 import { Event } from '../../entities/event.js';
 import { EventMetadata } from '../../objects/event-metadata.js';
 
-export class ListEventsAction extends Action.Returning(() => [Event]) {
+export class ListEventsAction extends Action(() => [Event]) {
   handle() {
     return Event.find({ order: { startsAt: 'ASC' } });
   }
 }
 
-export class GetEventAction extends Action.Returning(() => Event) {
+export class GetEventAction extends Action(() => Event) {
   @Property(() => String)
   id!: string;
 
@@ -24,7 +24,7 @@ export class GetEventAction extends Action.Returning(() => Event) {
   }
 }
 
-export class CreateEventAction extends Action.Returning(() => Event, WithStatusCode(201)) {
+export class CreateEventAction extends Action(() => Event, WithStatusCode(201)) {
   @Property(() => String)
   title!: string;
 

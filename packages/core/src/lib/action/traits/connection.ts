@@ -41,13 +41,13 @@ registerActionValidator(({ actionName, metadata }) => {
 
   if (!metadata.returnType) {
     throw new Error(
-      `Action "${actionName}" using WithConnection(...) must declare a node return type with Action.Returning(() => NodeClass, WithConnection(...)).`,
+      `Action "${actionName}" using WithConnection(...) must declare a node return type with Action(() => NodeClass, WithConnection(...)).`,
     );
   }
 
   if (Array.isArray(metadata.returnType())) {
     throw new Error(
-      `Action "${actionName}" combines WithConnection(...) with an array return type; pass the node class directly (Action.Returning(() => NodeClass, WithConnection(...))).`,
+      `Action "${actionName}" combines WithConnection(...) with an array return type; pass the node class directly (Action(() => NodeClass, WithConnection(...))).`,
     );
   }
 });
@@ -187,11 +187,12 @@ type ResolveConnectionPaginationProps<Options> = Options extends { pagination: f
 
 type WithConnectionTrait<Options> = PierkoActionTrait<
   { readonly connection: ResolveConnectionTotalCount<Options> },
-  ResolveConnectionPaginationProps<Options> & ConnectionActionHelpers
+  ResolveConnectionPaginationProps<Options> & ConnectionActionHelpers,
+  'returning'
 >;
 
 /**
- * Turns an `Action.Returning(() => NodeClass, WithConnection(...))` into a Relay Connection action
+ * Turns an `Action(() => NodeClass, WithConnection(...))` into a Relay Connection action
  * for either an `Entity` or `PierkoObject`, with exact `NodeClass` type safety, automatic Relay pagination
  * arguments (`first`, `after`, `last`, `before`), `this.connectionArgs`, and bound `this.connectionFrom*` helpers.
  */

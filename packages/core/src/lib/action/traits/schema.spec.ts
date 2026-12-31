@@ -18,7 +18,7 @@ class SchemaSummary extends PierkoObject {
 
 describe('Schema metadata action traits (WithNullable, WithDeprecated, WithSchemaName, WithDescription, WithDefaultValue)', () => {
   it('stores schema metadata and widens handle() return type when WithNullable() is applied', async () => {
-    class DescribedAction extends Action.Returning(
+    class DescribedAction extends Action(
       () => SchemaSummary,
       WithRoute('GET', '/summary'),
       WithNullable(),
@@ -47,7 +47,7 @@ describe('Schema metadata action traits (WithNullable, WithDeprecated, WithSchem
       addedTransports: ['rest', 'graphql'],
     });
 
-    class AgnosticAction extends Action.Returning(
+    class AgnosticAction extends Action(
       () => SchemaSummary,
       WithNullable(),
       WithDescription('Agnostic'),
@@ -62,7 +62,7 @@ describe('Schema metadata action traits (WithNullable, WithDeprecated, WithSchem
   });
 
   it('exposes WithDescription, WithDeprecated, and WithSchemaName through GraphQL introspection', async () => {
-    class StatsAction extends Action.Returning(
+    class StatsAction extends Action(
       () => SchemaSummary,
       WithRoute('GET', '/stats'),
       WithSchemaName('serviceStats'),
@@ -125,14 +125,22 @@ describe('Schema metadata action traits (WithNullable, WithDeprecated, WithSchem
     });
   });
 
-  it('is restricted to Action targets at compile time', () => {
+  it('is restricted to Action targets (and returning actions for WithNullable / WithDefaultValue) at compile time', () => {
     // @ts-expect-error WithDescription is Action-only
     const _badResolver = () => Resolver(WithDescription('nope'));
 
     // @ts-expect-error WithNullable is Action-only
     const _badEntity = () => Entity(WithNullable());
 
+    // @ts-expect-error WithNullable requires a returning Action
+    const _badVoidNullable = () => Action(WithNullable());
+
+    // @ts-expect-error WithDefaultValue requires a returning Action
+    const _badVoidDefault = () => Action(WithDefaultValue('fallback'));
+
     expect(typeof _badResolver).toBe('function');
     expect(typeof _badEntity).toBe('function');
+    expect(typeof _badVoidNullable).toBe('function');
+    expect(typeof _badVoidDefault).toBe('function');
   });
 });

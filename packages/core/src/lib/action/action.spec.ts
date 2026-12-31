@@ -86,8 +86,8 @@ describe('Action factory', () => {
     expect(getActionStatusCode(new TriggerJobAction(), 200)).toBe(202);
   });
 
-  it('supports Action.Returning for entities, entity arrays, PierkoObjects, and object arrays', async () => {
-    class GetUserAction extends Action.Returning(() => User, WithRoute('GET', '/:id')) {
+  it('supports returning entities, entity arrays, PierkoObjects, and object arrays via Action(() => Type, ...traits)', async () => {
+    class GetUserAction extends Action(() => User, WithRoute('GET', '/:id')) {
       id!: string;
 
       async handle() {
@@ -95,19 +95,19 @@ describe('Action factory', () => {
       }
     }
 
-    class ListUsersAction extends Action.Returning(() => [User], WithMethod('GET')) {
+    class ListUsersAction extends Action(() => [User], WithMethod('GET')) {
       async handle() {
         return [makeUser('1', 'Pat')];
       }
     }
 
-    class HealthCheckAction extends Action.Returning(() => HealthStatus, WithMethod('GET'), WithPath('health')) {
+    class HealthCheckAction extends Action(() => HealthStatus, WithMethod('GET'), WithPath('health')) {
       handle() {
         return HealthStatus.create({ ok: true });
       }
     }
 
-    class HealthHistoryAction extends Action.Returning(() => [HealthStatus]) {
+    class HealthHistoryAction extends Action(() => [HealthStatus]) {
       handle() {
         return [HealthStatus.create({ ok: true })];
       }
@@ -143,7 +143,7 @@ describe('Action factory', () => {
   });
 
   it('supports WithNullable() at both runtime metadata and handle() return type levels', async () => {
-    class FindUserAction extends Action.Returning(() => User, WithPath('/:id'), WithNullable()) {
+    class FindUserAction extends Action(() => User, WithPath('/:id'), WithNullable()) {
       id!: string;
 
       async handle() {
@@ -166,7 +166,7 @@ describe('Action factory', () => {
   });
 
   it('supports explicit status code via WithStatusCode and runtime override via setStatusCode()', async () => {
-    class UpsertUserAction extends Action.Returning(() => User, WithRoute('PUT', '/:id'), WithStatusCode(200)) {
+    class UpsertUserAction extends Action(() => User, WithRoute('PUT', '/:id'), WithStatusCode(200)) {
       id!: string;
       created = false;
 
@@ -192,7 +192,7 @@ describe('Action factory', () => {
   });
 
   it('throws if setStatusCode(204) is called at runtime on a Returning action', async () => {
-    class BadRuntimeStatusAction extends Action.Returning(() => User, WithStatusCode()) {
+    class BadRuntimeStatusAction extends Action(() => User, WithStatusCode()) {
       async handle() {
         this.setStatusCode(204);
         return makeUser('1', 'Pat');
@@ -234,7 +234,7 @@ describe('Action factory', () => {
   });
 
   it('composes route, operation, schema, and REST binding traits', () => {
-    class CreateOrderAction extends Action.Returning(
+    class CreateOrderAction extends Action(
       () => User,
       WithRoute('POST', '/:orgId/orders'),
       WithOperation('mutation'),
@@ -283,12 +283,12 @@ describe('Action factory', () => {
 });
 
 describe('Action compile-time type safety', () => {
-  it('enforces return classes, handle return types, and trait targets at compile time', () => {
-    // 1. Non-PierkoObject / non-Entity classes are rejected in Action.Returning
+  it('enforces return classes, handle return types, trait modes, and trait targets at compile time', () => {
+    // 1. Non-PierkoObject / non-Entity classes are rejected in Action(() => ...)
     // @ts-expect-error String is not typeof PierkoObject | typeof BaseEntity
-    Action.Returning(() => String);
+    Action(() => String);
     // @ts-expect-error PlainClass is not typeof PierkoObject | typeof BaseEntity
-    Action.Returning(() => PlainClass);
+    Action(() => PlainClass);
 
     // 2. Entity & Resolver traits cannot be passed to Action
     const resolverOnlyTrait = ((base) => base) as PierkoResolverTrait;
@@ -297,31 +297,42 @@ describe('Action compile-time type safety', () => {
     // @ts-expect-error PierkoResolverTrait is a resolver trait, not an action trait
     Action(resolverOnlyTrait);
 
-    // 3. Returning invalid value from Action.Returning(() => User) fails typecheck
-    class BadUserReturn extends Action.Returning(() => User) {
+    // 3. Return-only traits cannot be used on void actions
+    // @ts-expect-error WithNullable requires a returning Action
+    Action(WithNullable());
+    // @ts-expect-error WithDefaultValue requires a returning Action
+    Action(WithDefaultValue(null));
+
+    // 4. Contentless status codes cannot be used on returning actions
+    // @ts-expect-error WithStatusCode(204) requires a void Action
+    const _badReturningStatus = () => Action(() => User, WithStatusCode(204));
+    void _badReturningStatus;
+
+    // 5. Returning invalid value from Action(() => User) fails typecheck
+    class BadUserReturn extends Action(() => User) {
       // @ts-expect-error string is not assignable to User
       async handle() {
         return 'hello';
       }
     }
 
-    // 4. Returning string from an empty PierkoObject subclass fails typecheck (instance brand!)
-    class BadEmptyObjectReturn extends Action.Returning(() => EmptyResult) {
+    // 6. Returning string from an empty PierkoObject subclass fails typecheck (instance brand!)
+    class BadEmptyObjectReturn extends Action(() => EmptyResult) {
       // @ts-expect-error string is not assignable to EmptyResult
       async handle() {
         return 'hello';
       }
     }
 
-    // 5. Returning null without WithNullable() fails typecheck
-    class BadNullReturn extends Action.Returning(() => User) {
+    // 7. Returning null without WithNullable() fails typecheck
+    class BadNullReturn extends Action(() => User) {
       // @ts-expect-error null is not assignable to User without WithNullable()
       async handle() {
         return null;
       }
     }
 
-    // 6. Returning a value from void Action() fails typecheck
+    // 8. Returning a value from void Action() fails typecheck
     class BadVoidReturn extends Action() {
       // @ts-expect-error Promise<string> is not assignable to Awaitable<void>
       async handle() {

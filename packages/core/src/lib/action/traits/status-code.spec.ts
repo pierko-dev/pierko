@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import type { StatusCode } from 'hono/utils/http-status';
 import { describe, expect, it } from 'vitest';
 
 import { Entity } from '../../entity/index.ts';
@@ -25,7 +26,7 @@ describe('WithStatusCode', () => {
     });
     expect(getActionStatusCode(new AcceptedAction())).toBe(202);
 
-    class OverriddenReturningAction extends Action.Returning(() => CreatedDto, WithStatusCode(204), WithStatusCode(201)) {
+    class OverriddenReturningAction extends Action(() => CreatedDto, WithStatusCode(202), WithStatusCode(201)) {
       handle() {
         return CreatedDto.create({});
       }
@@ -35,7 +36,7 @@ describe('WithStatusCode', () => {
   });
 
   it('supports WithStatusCode() with no argument for dynamic setStatusCode(...) overrides', () => {
-    class DynamicStatusAction extends Action.Returning(() => CreatedDto, WithStatusCode()) {
+    class DynamicStatusAction extends Action(() => CreatedDto, WithStatusCode()) {
       created = false;
 
       handle() {
@@ -60,15 +61,23 @@ describe('WithStatusCode', () => {
     expect(getActionStatusCode(createdInstance)).toBe(201);
   });
 
-  it('rejects contentless status codes (204/205/304) on Action.Returning(...)', () => {
-    expect(() => Action.Returning(() => CreatedDto, WithStatusCode(204))).toThrow(
+  it('rejects contentless status codes (204/205/304) on returning Actions at compile time and runtime', () => {
+    // @ts-expect-error contentless status code 204 requires a void Action
+    expect(() => Action(() => CreatedDto, WithStatusCode(204))).toThrow(
       /cannot be combined with contentless status code 204/,
     );
-    expect(() => Action.Returning(() => CreatedDto, WithStatusCode(205))).toThrow(
+    // @ts-expect-error contentless status code 205 requires a void Action
+    expect(() => Action(() => CreatedDto, WithStatusCode(205))).toThrow(
       /cannot be combined with contentless status code 205/,
     );
-    expect(() => Action.Returning(() => CreatedDto, WithStatusCode(304))).toThrow(
+    // @ts-expect-error contentless status code 304 requires a void Action
+    expect(() => Action(() => CreatedDto, WithStatusCode(304))).toThrow(
       /cannot be combined with contentless status code 304/,
+    );
+
+    const getDynamicContentless = (): StatusCode => 204;
+    expect(() => Action(() => CreatedDto, WithStatusCode(getDynamicContentless()))).toThrow(
+      /cannot be combined with contentless status code 204/,
     );
   });
 

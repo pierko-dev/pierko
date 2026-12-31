@@ -16,7 +16,7 @@ class CachedReport extends PierkoObject {
 
 describe('WithResponseHeaders and WithCacheControl', () => {
   it('merges static headers and formats Cache-Control directives on Actions', () => {
-    class CachedAction extends Action.Returning(
+    class CachedAction extends Action(
       () => CachedReport,
       WithRoute('GET', '/cached'),
       WithResponseHeaders({ 'X-App': 'pierko', 'X-Override': 'initial' }),
@@ -65,7 +65,7 @@ describe('WithResponseHeaders and WithCacheControl', () => {
   });
 
   it('supports Resolver-level headers with Action-level overrides on REST responses (including 204)', async () => {
-    class ReportAction extends Action.Returning(
+    class ReportAction extends Action(
       () => CachedReport,
       WithRoute('GET', '/report'),
       WithResponseHeaders({ 'X-Powered-By': 'Pierko', 'X-Layer': 'action' }),

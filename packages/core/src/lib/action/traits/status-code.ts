@@ -1,6 +1,7 @@
 import type { ContentlessStatusCode, StatusCode } from 'hono/utils/http-status';
 
 import {
+  type ActionTraitMode,
   type BaseAction,
   createActionMixin,
   type PierkoAction,
@@ -34,14 +35,14 @@ registerActionCreationValidator((ActionClass) => {
   const { returnType, statusCode } = ActionClass[ACTION_METADATA];
 
   if (returnType && statusCode !== undefined && isContentlessStatusCode(statusCode)) {
-    throw new Error(`Action.Returning(...) cannot be combined with contentless status code ${statusCode}.`);
+    throw new Error(`Returning Action cannot be combined with contentless status code ${statusCode}.`);
   }
 });
 
 registerActionValidator(({ actionName, metadata }) => {
   if (metadata.returnType && metadata.statusCode !== undefined && isContentlessStatusCode(metadata.statusCode)) {
     throw new Error(
-      `Action "${actionName}" declares a return type with Action.Returning(...) and cannot use contentless status code ${metadata.statusCode}.`,
+      `Action "${actionName}" declares a return type and cannot use contentless status code ${metadata.statusCode}.`,
     );
   }
 });
@@ -76,7 +77,7 @@ class StatusCodeHelpers {
 
     if (metadata.returnType && isContentlessStatusCode(code)) {
       throw new Error(
-        `Action "${this.constructor.name}" declares a return type with Action.Returning(...) and cannot use contentless status code ${code}.`,
+        `Action "${this.constructor.name}" declares a return type and cannot use contentless status code ${code}.`,
       );
     }
 
@@ -98,11 +99,15 @@ export type StatusCodeActionHelpers = Pick<StatusCodeHelpers, 'setStatusCode'>;
  * Configures the HTTP success status code for an Action and exposes `this.setStatusCode(code)`
  * for dynamic runtime overrides inside `handle()` (e.g. `201 Created` vs `200 OK` on an upsert).
  *
- * Defaults to `200` for `Action.Returning(...)` and `204` for void `Action(...)`.
+ * Defaults to `200` for returning `Action(() => Type, ...)` and `204` for void `Action(...)`.
  * Pass no argument (`WithStatusCode()`) to keep the default while enabling `this.setStatusCode(...)`.
  */
 export const WithStatusCode = <const Code extends StatusCode | undefined = undefined>(statusCode?: Code) =>
-  createActionMixin<{ readonly statusCode: Code }, StatusCodeActionHelpers>((BaseClass) => {
+  createActionMixin<
+    { readonly statusCode: Code },
+    StatusCodeActionHelpers,
+    [Code] extends [ContentlessStatusCode] ? 'void' : ActionTraitMode
+  >((BaseClass) => {
     abstract class StatusCodeAction extends BaseClass {
       static override [ACTION_METADATA] = mergeActionMetadata(BaseClass[ACTION_METADATA], (current) => ({
         statusCode: statusCode ?? current.statusCode,

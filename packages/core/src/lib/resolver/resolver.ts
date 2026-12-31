@@ -5,6 +5,7 @@ import { PierkoEntity } from '../entity/index.ts';
 import { pipe } from '../utils/index.ts';
 
 const PIERKO_RESOLVER = Symbol('pierko:resolver');
+const PIERKO_RESOLVER_TRAIT = Symbol('pierko:resolver:trait');
 
 export class BaseResolver {
   static [PIERKO_RESOLVER] = true;
@@ -29,6 +30,12 @@ export type PierkoResolverTrait<T = Record<string, unknown>> = {
   readonly [RESOLVER_TRAIT_TARGET]: 'resolver';
 };
 
+export const markResolverTrait = <Trait extends object>(trait: Trait) =>
+  Object.assign(trait, { [PIERKO_RESOLVER_TRAIT]: true as const });
+
+const isPierkoResolverTrait = (value: unknown): value is PierkoResolverTrait =>
+  typeof value === 'function' && PIERKO_RESOLVER_TRAIT in value && value[PIERKO_RESOLVER_TRAIT] === true;
+
 type ResolverTraitProps<Trait> = Trait extends PierkoResolverTrait<infer Props> ? Props : unknown;
 
 type MergeResolverTraitProps<Traits extends ReadonlyArray<PierkoResolverTrait>> = Traits extends readonly [
@@ -38,24 +45,40 @@ type MergeResolverTraitProps<Traits extends ReadonlyArray<PierkoResolverTrait>> 
   ? ResolverTraitProps<Head> & MergeResolverTraitProps<Rest>
   : unknown;
 
-export const Resolver = Object.assign(
-  <const T extends ReadonlyArray<PierkoResolverTrait>>(...traits: T) =>
-    pipe(BaseResolver, ...traits) as unknown as typeof BaseResolver & ClassType<BaseResolver & MergeResolverTraitProps<T>>,
-  {
-    For: <E extends PierkoEntity, const T extends ReadonlyArray<PierkoResolverTrait>>(entity: E, ...traits: T) => {
-      class EntityResolver extends BaseResolver {
-        static override get entityName() {
-          return camelCase(entity.name);
-        }
+export function Resolver<E extends PierkoEntity, const T extends ReadonlyArray<PierkoResolverTrait>>(
+  entity: () => E,
+  ...traits: T
+): typeof BaseResolver & ClassType<BaseResolver & MergeResolverTraitProps<T>>;
+export function Resolver<const T extends ReadonlyArray<PierkoResolverTrait>>(
+  ...traits: T
+): typeof BaseResolver & ClassType<BaseResolver & MergeResolverTraitProps<T>>;
+export function Resolver(
+  first?: (() => PierkoEntity) | PierkoResolverTrait,
+  ...rest: ReadonlyArray<PierkoResolverTrait>
+) {
+  if (!first) {
+    return BaseResolver;
+  }
+
+  if (!isPierkoResolverTrait(first)) {
+    const entity = first;
+
+    class EntityResolver extends BaseResolver {
+      static override get entityName() {
+        return camelCase(entity().name);
       }
+    }
 
-      Object.defineProperty(EntityResolver, 'name', { value: `${entity.name}Resolver` });
+    Object.defineProperty(EntityResolver, 'name', {
+      get: () => `${entity().name}Resolver`,
+      configurable: true,
+    });
 
-      return pipe(EntityResolver as typeof BaseResolver, ...traits) as unknown as typeof BaseResolver &
-        ClassType<BaseResolver & MergeResolverTraitProps<T>>;
-    },
-  },
-);
+    return pipe(EntityResolver, ...rest);
+  }
+
+  return pipe(BaseResolver, first, ...rest);
+}
 
 export type PierkoResolver = typeof BaseResolver;
 

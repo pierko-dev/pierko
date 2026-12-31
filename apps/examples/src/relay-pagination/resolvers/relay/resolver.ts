@@ -10,16 +10,16 @@ import {
   ListReviewsAction,
 } from './actions.js';
 
-export class BookResolver extends Resolver.For(Book) {
+export class BookResolver extends Resolver(() => Book) {
   listBooks = ListBooksAction;
   getBookGlobalId = GetBookGlobalIdAction;
   getBookByGlobalId = GetBookByGlobalIdAction;
 }
 
-export class ReviewResolver extends Resolver.For(Review) {
+export class ReviewResolver extends Resolver(() => Review) {
   listReviews = ListReviewsAction;
 }
 
-export class ActivityEventResolver extends Resolver.For(ActivityEvent) {
+export class ActivityEventResolver extends Resolver(() => ActivityEvent) {
   listActivityEvents = ListActivityEventsAction;
 }

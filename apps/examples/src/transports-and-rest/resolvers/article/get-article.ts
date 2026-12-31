@@ -12,7 +12,7 @@ import {
 import { Article } from '../../objects/article.js';
 import { articles } from '../../store/articles.js';
 
-export class GetArticleBySlugAction extends Action.Returning(
+export class GetArticleBySlugAction extends Action(
   () => Article,
   WithPath('/by-slug/:articleSlug'),
   WithPathParams({ slug: 'articleSlug' }),

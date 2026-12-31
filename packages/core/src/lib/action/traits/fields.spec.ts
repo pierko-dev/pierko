@@ -30,7 +30,7 @@ class ProfileEntity extends Entity(WithTimestamps, WithSoftDelete, WithVersion) 
 
 describe('WithFields', () => {
   it('derives typed create fields from an Entity, preserving defaults and stripping system fields', () => {
-    class CreateProfileAction extends Action.Returning(
+    class CreateProfileAction extends Action(
       () => ProfileEntity,
       WithFields(ProfileEntity, { omit: ['joinedAt'] }),
     ) {
@@ -59,7 +59,7 @@ describe('WithFields', () => {
   });
 
   it('auto-includes required id (ID!) and makes derived fields optional without defaults when partial: true', () => {
-    class UpdateProfileAction extends Action.Returning(
+    class UpdateProfileAction extends Action(
       () => ProfileEntity,
       WithFields(ProfileEntity, { omit: ['joinedAt'], partial: true }),
     ) {

@@ -1,8 +1,8 @@
 import { kebabCase } from 'change-case';
-import type { StatusCode } from 'hono/utils/http-status';
+import type { ContentlessStatusCode, StatusCode } from 'hono/utils/http-status';
 
 import type { HttpMethod } from '../../types.ts';
-import { createActionMixin, createActionTrait } from '../action.ts';
+import { type ActionTraitMode, createActionMixin, createActionTrait } from '../action.ts';
 import {
   ACTION_METADATA,
   type ActionMetadataConfig,
@@ -140,13 +140,13 @@ registerActionValidator(({ actionName, declaredFields, metadata }) => {
 type FieldMappingArgs = [mapping: Record<string, string>] | Array<string>;
 export type RestFieldMappingInput = ReadonlyArray<string> | Readonly<Record<string, string>>;
 
-export type WithRESTOptions = {
+export type WithRESTOptions<Code extends StatusCode | undefined = StatusCode | undefined> = {
   /** HTTP method for this action (same as `WithMethod(...)`). */
   method?: HttpMethod;
   /** REST route sub-path template, e.g. `'/:id'` or `'/search'` (same as `WithPath(...)`). */
   path?: string;
   /** HTTP success status code (same as `WithStatusCode(...)`). */
-  statusCode?: StatusCode;
+  statusCode?: Code;
   /** Bind flat input fields to REST route `:param` segments (array of field names or `{ field: 'paramName' }` map). */
   pathParams?: RestFieldMappingInput;
   /** Bind flat input fields to REST query parameters (array of field names or `{ field: 'queryName' }` map). */
@@ -186,7 +186,7 @@ const createRestTrait = (patch: ActionRestBindingConfig) =>
  * `headers`, `body`, `fullBody`) in a single trait, exposes `this.setStatusCode(code)` inside `handle()`,
  * and automatically opts the action into the `'rest'` transport (unless explicitly overridden by `WithTransports`).
  */
-export const WithREST = ({
+export const WithREST = <const Code extends StatusCode | undefined = undefined>({
   body,
   fullBody,
   headers,
@@ -195,8 +195,12 @@ export const WithREST = ({
   pathParams,
   query,
   statusCode,
-}: WithRESTOptions = {}) =>
-  createActionMixin<Record<never, never>, StatusCodeActionHelpers>((BaseClass) => {
+}: WithRESTOptions<Code> = {}) =>
+  createActionMixin<
+    Record<never, never>,
+    StatusCodeActionHelpers,
+    [Code] extends [ContentlessStatusCode] ? 'void' : ActionTraitMode
+  >((BaseClass) => {
     const restPatch: ActionRestBindingConfig = {
       pathParams: pathParams ? normalizeMappingInput(pathParams) : undefined,
       query: query ? normalizeMappingInput(query) : undefined,

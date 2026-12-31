@@ -31,7 +31,7 @@ class PayloadDto extends PierkoObject {
 
 describe('discoverResolverActions', () => {
   it('infers HTTP methods, GraphQL operations, paths, and REST bindings from conventions and traits', () => {
-    class ListPostsAction extends Action.Returning(() => [BlogPost]) {
+    class ListPostsAction extends Action(() => [BlogPost]) {
       @Property(() => String, { nullable: true })
       search?: string | null;
 
@@ -40,13 +40,13 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class PluralPostsAction extends Action.Returning(() => [BlogPost]) {
+    class PluralPostsAction extends Action(() => [BlogPost]) {
       handle() {
         return [];
       }
     }
 
-    class FindPostAction extends Action.Returning(() => BlogPost) {
+    class FindPostAction extends Action(() => BlogPost) {
       @Property(() => String)
       id!: string;
 
@@ -55,7 +55,7 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class SearchWithBodyAction extends Action.Returning(() => [BlogPost], WithOperation('query'), WithBody('term')) {
+    class SearchWithBodyAction extends Action(() => [BlogPost], WithOperation('query'), WithBody('term')) {
       @Property(() => String)
       term!: string;
 
@@ -70,7 +70,7 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class CreatePostAction extends Action.Returning(
+    class CreatePostAction extends Action(
       () => BlogPost,
       WithPath('/:orgId'),
       WithPathParams({ organizationId: 'orgId' }),
@@ -102,7 +102,7 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class EditPostAction extends Action.Returning(() => BlogPost) {
+    class EditPostAction extends Action(() => BlogPost) {
       @Property(() => String)
       id!: string;
 
@@ -126,7 +126,7 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class QueryIdPostAction extends Action.Returning(() => BlogPost, WithQuery('id')) {
+    class QueryIdPostAction extends Action(() => BlogPost, WithQuery('id')) {
       @Property(() => String)
       id!: string;
 
@@ -147,7 +147,7 @@ describe('discoverResolverActions', () => {
       }
     }
 
-    class BlogPostResolver extends Resolver.For(BlogPost) {
+    class BlogPostResolver extends Resolver(() => BlogPost) {
       helper = () => 'ignored';
       constant = 42;
 

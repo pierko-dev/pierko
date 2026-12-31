@@ -60,13 +60,13 @@ describe('initializeRouter', () => {
   });
 
   it('mounts REST and GraphQL together, skips empty resolvers, and formats HttpErrors while masking unhandled errors as 500', async () => {
-    class PingAction extends Action.Returning(() => RouterPing, WithRoute('GET', '/ping')) {
+    class PingAction extends Action(() => RouterPing, WithRoute('GET', '/ping')) {
       handle() {
         return RouterPing.create({ status: 'ok' });
       }
     }
 
-    class MissingAction extends Action.Returning(() => RouterPing, WithRoute('GET', '/missing')) {
+    class MissingAction extends Action(() => RouterPing, WithRoute('GET', '/missing')) {
       handle(): RouterPing {
         throw new NotFoundError('Resource gone');
       }
@@ -113,7 +113,7 @@ describe('initializeRouter', () => {
   });
 
   it('auto-loads resolvers when given a directory path string', async () => {
-    class StatusAction extends Action.Returning(() => RouterPing, WithRoute('GET', '/status')) {
+    class StatusAction extends Action(() => RouterPing, WithRoute('GET', '/status')) {
       handle() {
         return RouterPing.create({ status: 'loaded' });
       }

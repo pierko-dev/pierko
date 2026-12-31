@@ -93,7 +93,7 @@ describe('createRestRoutes', () => {
   });
 
   it('serves REST endpoints with convention inference, flat-input bindings, status codes, and JSON body validation', async () => {
-    class ListUsersAction extends Action.Returning(() => [RestUser]) {
+    class ListUsersAction extends Action(() => [RestUser]) {
       @Property(() => String, { nullable: true })
       search?: string | null;
 
@@ -107,13 +107,13 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class GetAuditAction extends Action.Returning(() => AuditSummary, WithRoute('GET', '/audit')) {
+    class GetAuditAction extends Action(() => AuditSummary, WithRoute('GET', '/audit')) {
       handle() {
         return AuditSummary.create({ totalUsers: users.size });
       }
     }
 
-    class GetUserAction extends Action.Returning(() => RestUser) {
+    class GetUserAction extends Action(() => RestUser) {
       @Property(() => String)
       id!: string;
 
@@ -126,7 +126,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class CreateUserAction extends Action.Returning(
+    class CreateUserAction extends Action(
       () => RestUser,
       WithStatusCode(201),
       WithHeaders('idempotencyKey'),
@@ -151,7 +151,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class UpdateUserAction extends Action.Returning(() => RestUser, WithPath('/:id'), WithStatusCode()) {
+    class UpdateUserAction extends Action(() => RestUser, WithPath('/:id'), WithStatusCode()) {
       @Property(() => String)
       id!: string;
 
@@ -182,7 +182,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class RestUserResolver extends Resolver.For(RestUser) {
+    class RestUserResolver extends Resolver(() => RestUser) {
       listUsers = ListUsersAction;
       getAudit = GetAuditAction;
       getUser = GetUserAction;
@@ -270,7 +270,7 @@ describe('createRestRoutes', () => {
   });
 
   it('handles array query params, WithFullBody, and empty JSON bodies', async () => {
-    class FilterTagsAction extends Action.Returning(() => BatchResult, WithRoute('GET', '/tags')) {
+    class FilterTagsAction extends Action(() => BatchResult, WithRoute('GET', '/tags')) {
       @Property(() => [String], { nullable: true })
       tags?: Array<string> | null;
 
@@ -279,7 +279,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class SubmitFullBodyAction extends Action.Returning(
+    class SubmitFullBodyAction extends Action(
       () => BatchResult,
       WithRoute('POST', '/batch'),
       WithFullBody('payload'),
@@ -337,7 +337,7 @@ describe('createRestRoutes', () => {
 
     const items = [Object.assign(new RestFeedItem(), { id: 'f-1', title: 'Update' })];
 
-    class ListLazyRestAction extends Action.Returning(
+    class ListLazyRestAction extends Action(
       () => RestFeedItem,
       WithConnection({ name: 'LazyRestFeed' }),
       WithRoute('GET', '/lazy'),
@@ -347,7 +347,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class ListOmittedRestAction extends Action.Returning(
+    class ListOmittedRestAction extends Action(
       () => RestFeedItem,
       WithConnection({ name: 'OmittedRestFeed', totalCount: false }),
       WithRoute('GET', '/stream'),
@@ -357,7 +357,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class ListObjectConnAction extends Action.Returning(
+    class ListObjectConnAction extends Action(
       () => AuditSummary,
       WithConnection(),
       WithRoute('GET', '/summaries'),
@@ -368,7 +368,7 @@ describe('createRestRoutes', () => {
       }
     }
 
-    class RestFeedResolver extends Resolver.For(RestFeedItem) {
+    class RestFeedResolver extends Resolver(() => RestFeedItem) {
       listLazy = ListLazyRestAction;
       listStream = ListOmittedRestAction;
       listSummaries = ListObjectConnAction;

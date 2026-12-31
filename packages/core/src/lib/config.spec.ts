@@ -63,13 +63,13 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('applies defaults.transports globally and lets Resolver and Action WithTransports override with Action > Resolver > Global precedence', async () => {
-    class DefaultedAction extends Action.Returning(() => ItemDto) {
+    class DefaultedAction extends Action(() => ItemDto) {
       handle() {
         return ItemDto.create({ id: '1', label: 'defaulted' });
       }
     }
 
-    class OptInGraphqlAction extends Action.Returning(
+    class OptInGraphqlAction extends Action(
       () => ItemDto,
       WithRoute('GET', '/gql-only'),
       WithTransports('graphql'),
@@ -79,7 +79,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class OptInBothAction extends Action.Returning(
+    class OptInBothAction extends Action(
       () => ItemDto,
       WithRoute('GET', '/both'),
       WithTransports('rest', 'graphql'),
@@ -147,7 +147,7 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('omits GraphQL endpoint entirely when defaults.transports is REST-only and nothing opts in', async () => {
-    class PlainAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/')) {
+    class PlainAction extends Action(() => ItemDto, WithRoute('GET', '/')) {
       handle() {
         return ItemDto.create({ id: '1', label: 'rest-only' });
       }
@@ -167,13 +167,13 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('supports opt-in defaults.transports: [] by requiring transport traits or WithTransports(...) on non-disabled actions', async () => {
-    class UnboundAction extends Action.Returning(() => ItemDto) {
+    class UnboundAction extends Action(() => ItemDto) {
       handle() {
         return ItemDto.create({ id: '1', label: 'unbound' });
       }
     }
 
-    class ExplicitRestAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/explicit')) {
+    class ExplicitRestAction extends Action(() => ItemDto, WithRoute('GET', '/explicit')) {
       handle() {
         return ItemDto.create({ id: '2', label: 'explicit' });
       }
@@ -228,13 +228,13 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('supports router.rest: false, router.rest.basePath, router.rest.onError, and router.graphql options', async () => {
-    class BoomAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/boom')) {
+    class BoomAction extends Action(() => ItemDto, WithRoute('GET', '/boom')) {
       handle(): ItemDto {
         throw new Error('raw internal boom');
       }
     }
 
-    class HelloAction extends Action.Returning(() => ItemDto, WithRoute('GET', '/hello')) {
+    class HelloAction extends Action(() => ItemDto, WithRoute('GET', '/hello')) {
       handle() {
         return ItemDto.create({ id: '1', label: 'hi' });
       }
@@ -313,7 +313,7 @@ describe('Pierko configuration defaults and overrides', () => {
       order.push(`action:${transport}`);
     };
 
-    class DefaultReturningAction extends Action.Returning(
+    class DefaultReturningAction extends Action(
       () => ItemDto,
       WithRoute('GET', '/returning'),
       WithGuards(actionGuard),
@@ -325,7 +325,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class ExplicitStatusAction extends Action.Returning(
+    class ExplicitStatusAction extends Action(
       () => ItemDto,
       WithRoute('GET', '/explicit'),
       WithStatusCode(200),
@@ -405,7 +405,7 @@ describe('Pierko configuration defaults and overrides', () => {
   });
 
   it('supports overriding discovery conventions (mutationMethods, queryKeywords, queryParamMethods, inferIdPath)', async () => {
-    class FetchItemAction extends Action.Returning(() => ItemDto) {
+    class FetchItemAction extends Action(() => ItemDto) {
       @Property(() => String)
       id!: string;
 
@@ -414,7 +414,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class UpdateItemAction extends Action.Returning(() => ItemDto) {
+    class UpdateItemAction extends Action(() => ItemDto) {
       @Property(() => String)
       id!: string;
 
@@ -426,7 +426,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class ArchiveItemAction extends Action.Returning(() => ItemDto) {
+    class ArchiveItemAction extends Action(() => ItemDto) {
       @Property(() => String)
       id!: string;
 
@@ -435,7 +435,7 @@ describe('Pierko configuration defaults and overrides', () => {
       }
     }
 
-    class DeleteItemAction extends Action.Returning(() => ItemDto) {
+    class DeleteItemAction extends Action(() => ItemDto) {
       @Property(() => String)
       id!: string;
 

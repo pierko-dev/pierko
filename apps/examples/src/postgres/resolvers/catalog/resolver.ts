@@ -11,13 +11,13 @@ import {
   ListProductsAction,
 } from './actions.js';
 
-export class ProductResolver extends Resolver.For(Product) {
+export class ProductResolver extends Resolver(() => Product) {
   listProducts = ListProductsAction;
   getProduct = GetProductAction;
   createProduct = CreateProductAction;
 }
 
-export class CategoryResolver extends Resolver.For(Category) {
+export class CategoryResolver extends Resolver(() => Category) {
   listCategories = ListCategoriesAction;
   createCategory = CreateCategoryAction;
 }

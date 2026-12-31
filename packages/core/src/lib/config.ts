@@ -18,7 +18,7 @@ export const DEFAULT_QUERY_KEYWORDS = ['get', 'find', 'list'] as const satisfies
 export const DEFAULT_QUERY_PARAM_METHODS = ['GET', 'DELETE'] as const satisfies ReadonlyArray<HttpMethod>;
 
 export type PierkoDefaultStatusCodes = {
-  /** Default HTTP status code for `Action.Returning(...)` actions (default: `200`). */
+  /** Default HTTP status code for returning `Action(() => Type, ...)` actions (default: `200`). */
   returning?: ContentfulStatusCode;
   /** Default HTTP status code for void `Action(...)` actions (default: `204`). */
   void?: StatusCode;

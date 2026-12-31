@@ -10,7 +10,7 @@ import { articles } from '../../store/articles.js';
  * `WithTransports('graphql')` is needed here to explicitly disable REST, which is enabled by default
  * (and inherited from `ArticleResolver`'s `WithPath('/articles')`) since `WithGraphQL(...)` is additive.
  */
-export class LegacyListAction extends Action.Returning(
+export class LegacyListAction extends Action(
   () => [Article],
   WithTransports('graphql'),
   WithGraphQL({ operation: 'query', name: 'allArticlesLegacy' }),

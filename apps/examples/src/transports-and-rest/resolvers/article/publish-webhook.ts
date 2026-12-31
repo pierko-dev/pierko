@@ -14,7 +14,7 @@ import { articles } from '../../store/articles.js';
  * - `body`: `note`
  * - `WithResponseHeaders`
  */
-export class PublishWebhookAction extends Action.Returning(
+export class PublishWebhookAction extends Action(
   () => WebhookAck,
   WithTransports('rest'),
   WithREST({

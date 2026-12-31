@@ -61,7 +61,7 @@ describe('WithTransports', () => {
       }
     }
 
-    class GraphqlOnlyStatsAction extends Action.Returning(
+    class GraphqlOnlyStatsAction extends Action(
       () => TransportItem,
       WithOperation('query'),
       WithTransports('graphql'),
@@ -118,13 +118,13 @@ describe('WithTransports', () => {
   });
 
   it('auto-opts into transports additively from transport-specific traits while keeping WithTransports strictly explicit', () => {
-    class RestViaTrait extends Action.Returning(() => TransportItem, WithREST()) {
+    class RestViaTrait extends Action(() => TransportItem, WithREST()) {
       handle() {
         return TransportItem.create({ label: 'rest' });
       }
     }
 
-    class RestViaShorthand extends Action.Returning(() => TransportItem, WithQuery('q'), WithStatusCode(200)) {
+    class RestViaShorthand extends Action(() => TransportItem, WithQuery('q'), WithStatusCode(200)) {
       @Property(() => String, { nullable: true })
       q?: string | null;
 
@@ -133,13 +133,13 @@ describe('WithTransports', () => {
       }
     }
 
-    class GraphqlViaTrait extends Action.Returning(() => TransportItem, WithGraphQL({ operation: 'query' })) {
+    class GraphqlViaTrait extends Action(() => TransportItem, WithGraphQL({ operation: 'query' })) {
       handle() {
         return TransportItem.create({ label: 'gql' });
       }
     }
 
-    class GraphqlViaShorthand extends Action.Returning(
+    class GraphqlViaShorthand extends Action(
       () => TransportItem,
       WithSchemaName('customItem'),
       WithGraphQLInput(false),
@@ -150,25 +150,25 @@ describe('WithTransports', () => {
       }
     }
 
-    class DualViaTraits extends Action.Returning(() => TransportItem, WithREST({ path: '/dual' }), WithGraphQL()) {
+    class DualViaTraits extends Action(() => TransportItem, WithREST({ path: '/dual' }), WithGraphQL()) {
       handle() {
         return TransportItem.create({ label: 'dual' });
       }
     }
 
-    class ExplicitBeforeTrait extends Action.Returning(() => TransportItem, WithTransports('rest'), WithGraphQL()) {
+    class ExplicitBeforeTrait extends Action(() => TransportItem, WithTransports('rest'), WithGraphQL()) {
       handle() {
         return TransportItem.create({ label: 'explicit-before' });
       }
     }
 
-    class ExplicitAfterTrait extends Action.Returning(() => TransportItem, WithGraphQL(), WithTransports('rest')) {
+    class ExplicitAfterTrait extends Action(() => TransportItem, WithGraphQL(), WithTransports('rest')) {
       handle() {
         return TransportItem.create({ label: 'explicit-after' });
       }
     }
 
-    class AgnosticOnly extends Action.Returning(
+    class AgnosticOnly extends Action(
       () => TransportItem,
       WithNullable(),
       WithDescription('No transport traits'),

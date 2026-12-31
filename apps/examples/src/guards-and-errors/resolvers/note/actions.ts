@@ -15,13 +15,13 @@ import { requireRole } from '../../guards.js';
 import { SecretNote } from '../../objects/secret-note.js';
 import { notes } from '../../store/notes.js';
 
-export class ListNotesAction extends Action.Returning(() => [SecretNote]) {
+export class ListNotesAction extends Action(() => [SecretNote]) {
   handle() {
     return [...notes.values()];
   }
 }
 
-export class GetNoteAction extends Action.Returning(() => SecretNote) {
+export class GetNoteAction extends Action(() => SecretNote) {
   @Property(() => String)
   id!: string;
 
@@ -36,7 +36,7 @@ export class GetNoteAction extends Action.Returning(() => SecretNote) {
   }
 }
 
-export class CreateNoteAction extends Action.Returning(
+export class CreateNoteAction extends Action(
   () => SecretNote,
   WithStatusCode(201),
   WithGuards(requireRole('editor')),
@@ -92,7 +92,7 @@ export class DeleteNoteAction extends Action(WithGuards(requireRole('admin'))) {
  * - Custom `router.rest.onError` formatting 500 responses safely
  * - GraphQL `maskedErrors: true` hiding internal error details from clients
  */
-export class TriggerCrashAction extends Action.Returning(() => SecretNote, WithMethod('GET'), WithPath('/crash')) {
+export class TriggerCrashAction extends Action(() => SecretNote, WithMethod('GET'), WithPath('/crash')) {
   handle(): SecretNote {
     throw new Error('Internal connection string: postgres://secret@db.internal');
   }

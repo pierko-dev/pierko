@@ -24,6 +24,7 @@ describe('WithGraphQL', () => {
     }
 
     class ConfiguredGraphqlAction extends Action(
+      () => GraphqlItem,
       WithGraphQL({
         operation: 'mutation',
         input: { name: 'CreateGraphqlItemInput', argName: 'data', separate: ['id'], nullable: false },
@@ -38,7 +39,7 @@ describe('WithGraphQL', () => {
       title!: string;
 
       handle() {
-        // noop
+        return GraphqlItem.create({ title: `${this.id}:${this.title}` });
       }
     }
 
@@ -71,7 +72,7 @@ describe('WithGraphQL', () => {
   });
 
   it('exposes actions configured via WithGraphQL(...) even when defaults.transports is empty', async () => {
-    class RenameItemAction extends Action.Returning(
+    class RenameItemAction extends Action(
       () => GraphqlItem,
       WithGraphQL({
         operation: 'mutation',
@@ -114,15 +115,19 @@ describe('WithGraphQL', () => {
     });
   });
 
-  it('is restricted to Action targets at compile time', () => {
+  it('is restricted to Action targets (and returning actions when defaultValue is set) at compile time', () => {
     // @ts-expect-error WithGraphQL is Action-only
     const _badResolver = () => Resolver(WithGraphQL());
 
     // @ts-expect-error WithGraphQL is Action-only
     const _badEntity = () => Entity(WithGraphQL());
 
+    // @ts-expect-error WithGraphQL({ defaultValue }) requires a returning Action
+    const _badVoidDefault = () => Action(WithGraphQL({ defaultValue: null }));
+
     expect(typeof _badResolver).toBe('function');
     expect(typeof _badEntity).toBe('function');
+    expect(typeof _badVoidDefault).toBe('function');
   });
 });
 
