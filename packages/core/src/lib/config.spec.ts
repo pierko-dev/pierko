@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Action, DisabledAction, WithPath, WithRoute, WithStatusCode } from './action/index.ts';
-import { mergePierkoDefaults, normalizePierkoDefaults } from './config.ts';
+import { normalizePierkoDefaults } from './config.ts';
 import { Property } from './entity/index.ts';
 import { createPierkoApp } from './main.ts';
 import { PierkoObject } from './object/index.ts';
@@ -24,41 +24,35 @@ class ItemDto extends PierkoObject {
 }
 
 describe('Pierko configuration defaults and overrides', () => {
-  it('merges top-level defaults with router.defaults cleanly and allows empty opt-in defaults.transports', () => {
+  it('normalizes PierkoDefaultsOptions cleanly and allows empty opt-in defaults.transports', () => {
     expect(normalizePierkoDefaults({ transports: [] }).transports).toEqual([]);
 
     const g1: PierkoGuard = () => true;
     const g2: PierkoGuard = () => true;
 
-    const merged = mergePierkoDefaults(
-      {
-        transports: ['rest'],
-        guards: [g1],
-        responseHeaders: { 'X-Global': '1', 'X-Shared': 'base' },
-        cacheControl: { noStore: true },
-        statusCodes: { returning: 201, void: 202 },
-        conventions: { mutationMethods: { update: 'PUT', archive: 'POST' }, inferIdPath: false },
+    const normalized = normalizePierkoDefaults({
+      transports: ['graphql'],
+      guards: [g1, g2],
+      responseHeaders: { 'X-Global': '1', 'X-Shared': 'value' },
+      cacheControl: { noStore: true },
+      statusCodes: { returning: 201, void: 200 },
+      conventions: {
+        mutationMethods: { update: 'PUT', archive: 'PATCH', edit: false },
+        inferIdPath: false,
       },
-      {
-        transports: ['graphql'],
-        guards: [g2],
-        responseHeaders: { 'x-shared': 'override' },
-        statusCodes: { void: 200 },
-        conventions: { mutationMethods: { archive: 'PATCH' } },
-      },
-    );
+    });
 
-    const normalized = normalizePierkoDefaults(merged);
     expect(normalized.transports).toEqual(['graphql']);
     expect(normalized.guards).toEqual([g1, g2]);
     expect(normalized.responseHeaders).toEqual({
       'x-global': '1',
-      'x-shared': 'override',
+      'x-shared': 'value',
       'cache-control': 'no-store',
     });
     expect(normalized.statusCodes).toEqual({ returning: 201, void: 200 });
     expect(normalized.conventions.mutationMethods.update).toBe('PUT');
     expect(normalized.conventions.mutationMethods.archive).toBe('PATCH');
+    expect(normalized.conventions.mutationMethods.edit).toBeUndefined();
     expect(normalized.conventions.inferIdPath).toBe(false);
   });
 

@@ -1,7 +1,7 @@
 import { serve, type ServerType } from '@hono/node-server';
 import type { Hono } from 'hono';
 
-import { mergePierkoDefaults, type PierkoDefaultsOptions } from './config.ts';
+import type { PierkoDefaultsOptions } from './config.ts';
 import { initializeDatabase, type PierkoDatabaseOptions } from './database.ts';
 import { initializeRouter, type PierkoRouterOptions } from './router/index.ts';
 import { withCallerDirs } from './utils/index.ts';
@@ -45,7 +45,7 @@ export const createPierkoApp = ({ db, defaults, router }: Omit<PierkoOptions, 'h
       await initializeDatabase(db);
     }
 
-    return initializeRouter({ ...router, defaults: mergePierkoDefaults(defaults, router?.defaults) });
+    return initializeRouter(router, defaults);
   });
 
 /**
