@@ -6,7 +6,7 @@ import { Task } from './task.entity.js';
  * Recognized as a query (`GET /api/v1/task`) because `defaults.conventions.queryKeywords`
  * includes `'fetch'`.
  */
-export class FetchTasksAction extends Action.Returning(() => [Task]) {
+export class FetchTasksAction extends Action(() => [Task]) {
   @Property(() => Boolean, { nullable: true })
   includeArchived?: boolean | null;
 
@@ -22,7 +22,7 @@ export class FetchTasksAction extends Action.Returning(() => [Task]) {
 /**
  * Recognized as a query (`GET /api/v1/task/search?q=...`) because `queryKeywords` includes `'search'`.
  */
-export class SearchTasksAction extends Action.Returning(() => [Task], WithPath('/search')) {
+export class SearchTasksAction extends Action(() => [Task], WithPath('/search')) {
   @Property(() => String)
   q!: string;
 
@@ -38,7 +38,7 @@ export class SearchTasksAction extends Action.Returning(() => [Task], WithPath('
  * Because `defaults.conventions.inferIdPath` is `false`, declaring `id` does NOT
  * automatically infer `/:id` — instead this route mounts at `GET /api/v1/task/by-id?id=...`.
  */
-export class FetchTaskAction extends Action.Returning(() => Task, WithPath('/by-id')) {
+export class FetchTaskAction extends Action(() => Task, WithPath('/by-id')) {
   @Property(() => String)
   id!: string;
 
@@ -56,7 +56,7 @@ export class FetchTaskAction extends Action.Returning(() => Task, WithPath('/by-
 /**
  * Recognized as `POST /api/v1/task` (`Mutation.addTask`) via custom `mutationMethods: { add: 'POST' }`.
  */
-export class AddTaskAction extends Action.Returning(() => Task, WithStatusCode(201)) {
+export class AddTaskAction extends Action(() => Task, WithStatusCode(201)) {
   @Property(() => String)
   title!: string;
 
@@ -71,7 +71,7 @@ export class AddTaskAction extends Action.Returning(() => Task, WithStatusCode(2
  * Recognized as `PUT /api/v1/task/:id` (`Mutation.replaceTask`) via `mutationMethods: { replace: 'PUT' }`.
  * Explicit `WithPath('/:id')` is required because `inferIdPath` is `false`.
  */
-export class ReplaceTaskAction extends Action.Returning(() => Task, WithPath('/:id')) {
+export class ReplaceTaskAction extends Action(() => Task, WithPath('/:id')) {
   @Property(() => String)
   id!: string;
 
@@ -97,7 +97,7 @@ export class ReplaceTaskAction extends Action.Returning(() => Task, WithPath('/:
 /**
  * Recognized as `POST /api/v1/task/:id/archive` via `mutationMethods: { archive: 'POST' }`.
  */
-export class ArchiveTaskAction extends Action.Returning(() => Task, WithPath('/:id/archive')) {
+export class ArchiveTaskAction extends Action(() => Task, WithPath('/:id/archive')) {
   @Property(() => String)
   id!: string;
 

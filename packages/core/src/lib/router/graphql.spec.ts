@@ -79,19 +79,19 @@ describe('createGraphqlHandler', () => {
   });
 
   it('executes queries, mutations, inherited entity fields, PierkoObject types, void mutations, and structured HttpErrors', async () => {
-    class ListUsersAction extends Action.Returning(() => [GqlUser]) {
+    class ListUsersAction extends Action(() => [GqlUser]) {
       handle() {
         return [...users.values()];
       }
     }
 
-    class GetAuditAction extends Action.Returning(() => GqlAuditSummary, WithRoute('GET', '/audit')) {
+    class GetAuditAction extends Action(() => GqlAuditSummary, WithRoute('GET', '/audit')) {
       handle() {
         return GqlAuditSummary.create({ totalUsers: users.size });
       }
     }
 
-    class GetUserAction extends Action.Returning(() => GqlUser) {
+    class GetUserAction extends Action(() => GqlUser) {
       @Property(() => String)
       id!: string;
 
@@ -104,7 +104,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class CreateUserAction extends Action.Returning(
+    class CreateUserAction extends Action(
       () => GqlUser,
       WithStatusCode(201),
       WithHeaders('idempotencyKey'),
@@ -140,7 +140,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class GqlUserResolver extends Resolver.For(GqlUser) {
+    class GqlUserResolver extends Resolver(() => GqlUser) {
       listUsers = ListUsersAction;
       getAudit = GetAuditAction;
       getUser = GetUserAction;
@@ -254,13 +254,13 @@ describe('createGraphqlHandler', () => {
       Object.assign(new RelayWidget(), { id: 'w-2', title: 'Beta' }),
     ];
 
-    class ListWidgetsAction extends Action.Returning(() => RelayWidget, WithConnection()) {
+    class ListWidgetsAction extends Action(() => RelayWidget, WithConnection()) {
       async handle() {
         return this.connectionFromTuple([widgets, widgets.length]);
       }
     }
 
-    class RelayWidgetResolver extends Resolver.For(RelayWidget) {
+    class RelayWidgetResolver extends Resolver(() => RelayWidget) {
       listWidgets = ListWidgetsAction;
     }
 
@@ -315,7 +315,7 @@ describe('createGraphqlHandler', () => {
     const posts = [Object.assign(new FeedPost(), { id: 'p-1', title: 'Hello' })];
     let countExecutions = 0;
 
-    class ListLazyFeedAction extends Action.Returning(() => FeedPost, WithConnection({ name: 'LazyFeedPost' })) {
+    class ListLazyFeedAction extends Action(() => FeedPost, WithConnection({ name: 'LazyFeedPost' })) {
       async handle() {
         return this.connectionFromTuple([
           posts,
@@ -327,7 +327,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class ListNullableFeedAction extends Action.Returning(
+    class ListNullableFeedAction extends Action(
       () => FeedPost,
       WithConnection({ name: 'NullableFeedPost', totalCount: 'nullable' }),
     ) {
@@ -336,7 +336,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class ListStreamFeedAction extends Action.Returning(
+    class ListStreamFeedAction extends Action(
       () => FeedPost,
       WithConnection({ name: 'StreamFeedPost', totalCount: false }),
     ) {
@@ -345,7 +345,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class FeedPostResolver extends Resolver.For(FeedPost) {
+    class FeedPostResolver extends Resolver(() => FeedPost) {
       listLazy = ListLazyFeedAction;
       listNullable = ListNullableFeedAction;
       listStream = ListStreamFeedAction;
@@ -392,7 +392,7 @@ describe('createGraphqlHandler', () => {
   });
 
   it('emits a GraphQL SDL schema file when emitSchemaFile is configured', async () => {
-    class EmitSchemaAction extends Action.Returning(() => GqlAuditSummary) {
+    class EmitSchemaAction extends Action(() => GqlAuditSummary) {
       handle() {
         return GqlAuditSummary.create({ totalUsers: 1 });
       }
@@ -452,7 +452,7 @@ describe('createGraphqlHandler', () => {
       ['d-2', Object.assign(new District(), { id: 'd-2', name: 'New Town', meta: DistrictMeta.create({ region: 'East' }) })],
     ]);
 
-    class ListDistrictsAction extends Action.Returning(() => District, WithConnection()) {
+    class ListDistrictsAction extends Action(() => District, WithConnection()) {
       @Property(() => DistrictsFilter, { nullable: true })
       filter?: DistrictsFilter | null;
 
@@ -467,7 +467,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class ListGroupedDistrictsAction extends Action.Returning(
+    class ListGroupedDistrictsAction extends Action(
       () => District,
       WithRoute('GET', '/grouped'),
       WithConnection({ pagination: { input: true } }),
@@ -478,7 +478,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class ListMetaConnectionAction extends Action.Returning(
+    class ListMetaConnectionAction extends Action(
       () => DistrictMeta,
       WithRoute('GET', '/metas'),
       WithConnection({ pagination: false }),
@@ -489,7 +489,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class CreateDistrictAction extends Action.Returning(() => District, WithFields(District)) {
+    class CreateDistrictAction extends Action(() => District, WithFields(District)) {
       handle() {
         const created = Object.assign(new District(), {
           id: 'd-3',
@@ -501,7 +501,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class UpdateDistrictAction extends Action.Returning(() => District, WithFields(District, { partial: true })) {
+    class UpdateDistrictAction extends Action(() => District, WithFields(District, { partial: true })) {
       handle() {
         const existing = districts.get(this.id);
         if (!existing) {
@@ -514,7 +514,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class UpdateDistrictSeparateAction extends Action.Returning(
+    class UpdateDistrictSeparateAction extends Action(
       () => District,
       WithRoute('PATCH', '/:id/separate'),
       WithFields(District, { partial: true }),
@@ -541,7 +541,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class FlatMutationAction extends Action.Returning(
+    class FlatMutationAction extends Action(
       () => DistrictMeta,
       WithRoute('POST', '/flat'),
       WithGraphQLInput(false),
@@ -554,7 +554,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class DistrictResolver extends Resolver.For(District) {
+    class DistrictResolver extends Resolver(() => District) {
       districts = ListDistrictsAction;
       groupedDistricts = ListGroupedDistrictsAction;
       listMetas = ListMetaConnectionAction;
@@ -682,7 +682,7 @@ describe('createGraphqlHandler', () => {
       label!: string;
     }
 
-    class SearchModeAction extends Action.Returning(() => [ModeItem], WithRoute('GET', '/search')) {
+    class SearchModeAction extends Action(() => [ModeItem], WithRoute('GET', '/search')) {
       @Property(() => String, { nullable: true })
       q?: string | null;
 
@@ -691,7 +691,7 @@ describe('createGraphqlHandler', () => {
       }
     }
 
-    class CreateModeAction extends Action.Returning(() => ModeItem, WithRoute('POST', '/')) {
+    class CreateModeAction extends Action(() => ModeItem, WithRoute('POST', '/')) {
       @Property(() => String)
       label!: string;
 

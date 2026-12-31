@@ -3,7 +3,7 @@ import { Action, Property } from 'pierko';
 import { User } from '../../../entities/user.js';
 import { users } from '../../../store/users.js';
 
-export class ListUsersAction extends Action.Returning(() => [User]) {
+export class ListUsersAction extends Action(() => [User]) {
   @Property(() => String, { nullable: true })
   search?: string | null;
 

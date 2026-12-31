@@ -1,5 +1,5 @@
 import type { OperationType } from '../../types.ts';
-import { createActionTrait } from '../action.ts';
+import { type ActionTraitMode, createActionTrait } from '../action.ts';
 import { appendActionTransport, registerActionValidator } from '../metadata.ts';
 
 export type WithGraphQLInputOptions = {
@@ -50,13 +50,24 @@ registerActionValidator(({ actionName, declaredFields, metadata }) => {
   }
 });
 
+type WithGraphQLMode<Options> = Options extends { readonly defaultValue: unknown }
+  ? undefined extends Options['defaultValue']
+    ? ActionTraitMode
+    : 'returning'
+  : ActionTraitMode;
+
 /**
  * Configures GraphQL operation (`operation`), argument wrapping (`input`), field `name`,
  * and `defaultValue` in a single trait, and automatically opts the action into the `'graphql'`
  * transport (unless explicitly overridden by `WithTransports`).
  */
-export const WithGraphQL = ({ defaultValue, input, name, operation }: WithGraphQLOptions = {}) =>
-  createActionTrait((current) => ({
+export const WithGraphQL = <const Options extends WithGraphQLOptions = Record<never, never>>({
+  defaultValue,
+  input,
+  name,
+  operation,
+}: Options = {} as Options) =>
+  createActionTrait<Record<never, never>, unknown, WithGraphQLMode<Options>>((current) => ({
     operation: operation ?? current.operation,
     graphqlInput: input !== undefined ? input : current.graphqlInput,
     schemaName: name ?? current.schemaName,

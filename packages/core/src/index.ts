@@ -10,6 +10,7 @@ export {
   type ActionConstructor,
   type ActionMetadataConfig,
   type ActionMetadataPatch,
+  type ActionTraitMode,
   type ActionValidator,
   type BackwardConnectionArgsProps,
   type ConnectionActionHelpers,

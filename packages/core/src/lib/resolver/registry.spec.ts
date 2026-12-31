@@ -38,8 +38,8 @@ describe('ResolverRegistry', () => {
   });
 
   it('throws on duplicate resolver entityName registrations', () => {
-    class FirstPostResolver extends Resolver.For(RegistryPost) {}
-    class SecondPostResolver extends Resolver.For(RegistryPost) {}
+    class FirstPostResolver extends Resolver(() => RegistryPost) {}
+    class SecondPostResolver extends Resolver(() => RegistryPost) {}
 
     const registry = new ResolverRegistry();
 

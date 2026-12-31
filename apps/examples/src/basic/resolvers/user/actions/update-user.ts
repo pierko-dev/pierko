@@ -4,7 +4,7 @@ import { User } from '../../../entities/user.js';
 import { Address } from '../../../objects/address.js';
 import { users } from '../../../store/users.js';
 
-export class UpdateUserAction extends Action.Returning(() => User, WithFields(User, { omit: ['joinedAt'], partial: true })) {
+export class UpdateUserAction extends Action(() => User, WithFields(User, { omit: ['joinedAt'], partial: true })) {
   handle() {
     const user = users.get(this.id);
 

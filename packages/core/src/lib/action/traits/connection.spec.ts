@@ -5,7 +5,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { Entity, Property } from '../../entity/index.ts';
 import { PierkoObject } from '../../object/index.ts';
 import { ConnectionArgs } from '../../relay/index.ts';
-import { Action, getActionProperties } from '../action.ts';
+import { Action, getActionProperties, type PierkoActionTrait } from '../action.ts';
 import { hydrateAction } from '../hydrate.ts';
 import { getActionMetadata, validateAction } from '../metadata.ts';
 
@@ -34,7 +34,7 @@ describe('WithConnection', () => {
       Object.assign(new CatalogBook(), { id: 'b-2', title: 'Foundation' }),
     ];
 
-    class ListBooksAction extends Action.Returning(() => CatalogBook, WithConnection()) {
+    class ListBooksAction extends Action(() => CatalogBook, WithConnection()) {
       @Property(() => String, { nullable: true })
       search?: string | null;
 
@@ -50,7 +50,7 @@ describe('WithConnection', () => {
     }
 
     // Compile-time check: returning wrong entity type in a WithConnection() action fails typecheck
-    class WrongNodeAction extends Action.Returning(() => CatalogBook, WithConnection()) {
+    class WrongNodeAction extends Action(() => CatalogBook, WithConnection()) {
       // @ts-expect-error CatalogAuthor is not assignable to CatalogBook
       handle() {
         const authors = [Object.assign(new CatalogAuthor(), { id: 'a-1', fullName: 'Frank Herbert' })];
@@ -79,7 +79,7 @@ describe('WithConnection', () => {
   it('works identically for PierkoObject return types and supports promised helpers & WithNullable()', async () => {
     const summaries = [CatalogSummary.create({ label: 'Alpha' }), CatalogSummary.create({ label: 'Beta' })];
 
-    class ListSummariesAction extends Action.Returning(
+    class ListSummariesAction extends Action(
       () => CatalogSummary,
       WithConnection({ totalCount: true }),
       WithNullable(),
@@ -89,7 +89,7 @@ describe('WithConnection', () => {
       }
     }
 
-    class StreamSummariesAction extends Action.Returning(() => CatalogSummary, WithConnection({ totalCount: false })) {
+    class StreamSummariesAction extends Action(() => CatalogSummary, WithConnection({ totalCount: false })) {
       async handle() {
         return this.connectionFromPromisedArray(Promise.resolve(summaries));
       }
@@ -105,7 +105,7 @@ describe('WithConnection', () => {
   });
 
   it('supports pagination direction, pagination.input grouping, and pagination: false', () => {
-    class ForwardAction extends Action.Returning(
+    class ForwardAction extends Action(
       () => CatalogBook,
       WithConnection({ pagination: { direction: 'forward', input: true } }),
     ) {
@@ -116,7 +116,7 @@ describe('WithConnection', () => {
       }
     }
 
-    class BackwardAction extends Action.Returning(
+    class BackwardAction extends Action(
       () => CatalogBook,
       WithConnection({ pagination: { direction: 'backward' } }),
     ) {
@@ -127,7 +127,7 @@ describe('WithConnection', () => {
       }
     }
 
-    class FixedFeedAction extends Action.Returning(() => CatalogBook, WithConnection({ pagination: false })) {
+    class FixedFeedAction extends Action(() => CatalogBook, WithConnection({ pagination: false })) {
       handle() {
         return this.connectionFromArray([]);
       }
@@ -143,14 +143,19 @@ describe('WithConnection', () => {
     expect(getActionMetadata(FixedFeedAction).connection).toEqual({ pagination: false });
   });
 
-  it('rejects WithConnection on void actions or array return types in validateAction()', () => {
-    class VoidConnectionAction extends Action(WithConnection()) {
+  it('rejects WithConnection on void actions (compile time & runtime) or array return types in validateAction()', () => {
+    // @ts-expect-error WithConnection requires a returning Action
+    const _badVoidConnection = () => Action(WithConnection());
+    void _badVoidConnection;
+
+    // Runtime defense-in-depth for untyped callers
+    class VoidConnectionAction extends Action(WithConnection() as unknown as PierkoActionTrait) {
       handle() {
         // noop
       }
     }
 
-    class ArrayConnectionAction extends Action.Returning(() => [CatalogBook], WithConnection()) {
+    class ArrayConnectionAction extends Action(() => [CatalogBook], WithConnection()) {
       handle() {
         return this.connectionFromArray([]);
       }

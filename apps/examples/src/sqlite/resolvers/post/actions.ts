@@ -5,7 +5,7 @@ import { Author } from '../../entities/author.js';
 import { Post } from '../../entities/post.js';
 import { Tag } from '../../entities/tag.js';
 
-export class ListPostsAction extends Action.Returning(() => [Post]) {
+export class ListPostsAction extends Action(() => [Post]) {
   @Property(() => Boolean, { defaultValue: false })
   includeDeleted!: boolean;
 
@@ -17,7 +17,7 @@ export class ListPostsAction extends Action.Returning(() => [Post]) {
   }
 }
 
-export class ListDeletedPostsAction extends Action.Returning(() => [Post], WithPath('/deleted')) {
+export class ListDeletedPostsAction extends Action(() => [Post], WithPath('/deleted')) {
   handle() {
     return Post.find({
       withDeleted: true,
@@ -27,7 +27,7 @@ export class ListDeletedPostsAction extends Action.Returning(() => [Post], WithP
   }
 }
 
-export class GetPostAction extends Action.Returning(() => Post) {
+export class GetPostAction extends Action(() => Post) {
   @Property(() => String)
   id!: string;
 
@@ -42,7 +42,7 @@ export class GetPostAction extends Action.Returning(() => Post) {
   }
 }
 
-export class CreatePostAction extends Action.Returning(() => Post, WithStatusCode(201)) {
+export class CreatePostAction extends Action(() => Post, WithStatusCode(201)) {
   @Property(() => String)
   title!: string;
 
@@ -90,7 +90,7 @@ export class DeletePostAction extends Action() {
 /**
  * Restores a previously soft-deleted post.
  */
-export class RestorePostAction extends Action.Returning(() => Post, WithMethod('POST'), WithPath('/:id/restore')) {
+export class RestorePostAction extends Action(() => Post, WithMethod('POST'), WithPath('/:id/restore')) {
   @Property(() => String)
   id!: string;
 

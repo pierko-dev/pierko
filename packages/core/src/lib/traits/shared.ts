@@ -1,6 +1,6 @@
-import { createActionTrait, isPierkoAction, type PierkoActionTrait } from '../action/action.ts';
+import { createActionTrait, isPierkoAction, markActionTrait, type PierkoActionTrait } from '../action/action.ts';
 import type { ActionMetadataPatch } from '../action/metadata.ts';
-import type { BaseResolver, PierkoResolverTrait } from '../resolver/resolver.ts';
+import { type BaseResolver, markResolverTrait, type PierkoResolverTrait } from '../resolver/resolver.ts';
 
 export type PierkoSharedTrait = PierkoActionTrait & PierkoResolverTrait<Record<never, never>>;
 
@@ -10,15 +10,17 @@ export const createActionResolverTrait = (
 ) => {
   const actionTrait = createActionTrait(actionPatch);
 
-  return ((BaseClass: unknown) => {
-    if (isPierkoAction(BaseClass)) {
-      return actionTrait(BaseClass);
-    }
+  return markResolverTrait(
+    markActionTrait((BaseClass: unknown) => {
+      if (isPierkoAction(BaseClass)) {
+        return actionTrait(BaseClass);
+      }
 
-    class ConfiguredResolver extends (BaseClass as typeof BaseResolver) {}
+      class ConfiguredResolver extends (BaseClass as typeof BaseResolver) {}
 
-    onResolver(ConfiguredResolver);
+      onResolver(ConfiguredResolver);
 
-    return ConfiguredResolver;
-  }) as PierkoSharedTrait;
+      return ConfiguredResolver;
+    }),
+  ) as unknown as PierkoSharedTrait;
 };

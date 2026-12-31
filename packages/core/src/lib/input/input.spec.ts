@@ -63,9 +63,9 @@ describe('PierkoInput', () => {
 
     expect(fieldNames).toEqual(['search']);
 
-    // Compile-time safety: PierkoInput cannot be passed to Action.Returning(...)
+    // Compile-time safety: PierkoInput cannot be passed as an Action return type
     // @ts-expect-error PierkoInput is an input type, not an output return type
-    void (() => Action.Returning(() => FilterInput));
+    void (() => Action(() => FilterInput));
   });
 
   it('derives reusable PierkoInput classes from Entities, PierkoObjects, and PierkoInputs via PierkoInput.from()', () => {

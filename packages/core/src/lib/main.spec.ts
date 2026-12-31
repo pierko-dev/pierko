@@ -24,7 +24,7 @@ class PingResponse extends PierkoObject {
   pong!: string;
 }
 
-class PingAction extends Action.Returning(() => PingResponse, WithRoute('GET', '/')) {
+class PingAction extends Action(() => PingResponse, WithRoute('GET', '/')) {
   handle() {
     return PingResponse.create({ pong: 'ok' });
   }

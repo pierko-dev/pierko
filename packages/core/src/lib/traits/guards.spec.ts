@@ -43,7 +43,7 @@ describe('WithGuards', () => {
       return request?.headers.get('x-role') === 'admin';
     };
 
-    class GetSecretReportAction extends Action.Returning(
+    class GetSecretReportAction extends Action(
       () => SecretReport,
       WithRoute('GET', '/report'),
       WithGuards(requireAdmin),

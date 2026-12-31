@@ -43,8 +43,8 @@ describe('WithPath, WithMethod, and WithRoute', () => {
   });
 
   it('normalizes Resolver base paths via WithPath and composes with other Resolver traits in any order', () => {
-    class PathedA extends Resolver.For(RouteItem, WithTransports('rest'), WithPath('api/v1/catalog/')) {}
-    class PathedB extends Resolver.For(RouteItem, WithPath('/api/v2/catalog///'), WithTransports('graphql')) {}
+    class PathedA extends Resolver(() => RouteItem, WithTransports('rest'), WithPath('api/v1/catalog/')) {}
+    class PathedB extends Resolver(() => RouteItem, WithPath('/api/v2/catalog///'), WithTransports('graphql')) {}
     class RootPathed extends Resolver(WithPath('/')) {}
     class EmptyPathed extends Resolver(WithPath('   ')) {}
 

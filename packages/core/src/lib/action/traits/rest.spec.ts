@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 
 import { Entity } from '../../entity/index.ts';
+import { PierkoObject } from '../../object/index.ts';
 import { Resolver } from '../../resolver/index.ts';
 import { Action } from '../action.ts';
 import { getActionMetadata } from '../metadata.ts';
@@ -123,14 +124,20 @@ describe('REST binding action traits (WithPathParams, WithQuery, WithHeaders, Wi
     expect(getActionStatusCode(instance)).toBe(201);
   });
 
-  it('is restricted to Action targets at compile time', () => {
+  it('is restricted to Action targets (and void actions for contentless statusCode) at compile time', () => {
+    class DummyDto extends PierkoObject {}
+
     // @ts-expect-error WithQuery is Action-only
     const _badResolver = () => Resolver(WithQuery('search'));
 
     // @ts-expect-error WithHeaders is Action-only
     const _badEntity = () => Entity(WithHeaders('authorization'));
 
+    // @ts-expect-error WithREST({ statusCode: 204 }) requires a void Action
+    const _badReturningRest = () => Action(() => DummyDto, WithREST({ statusCode: 204 }));
+
     expect(typeof _badResolver).toBe('function');
     expect(typeof _badEntity).toBe('function');
+    expect(typeof _badReturningRest).toBe('function');
   });
 });

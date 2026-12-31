@@ -7,8 +7,8 @@ Pierko is a TypeScript-first Node.js backend framework built on **Hono**, **Grap
 ## Highlights
 
 - **Composable Entities, Objects & Inputs** — `Entity(...traits)` with UUID primary keys, `WithTimestamps`, `WithSoftDelete`, `WithVersion`, `WithTotalCount`, `createEntityTrait`, `createSystemEntityTrait`, driver-aware SQL column types, `@Property` relations, `PierkoObject` response DTOs, and `PierkoInput` / `PierkoInput.from(...)` request types.
-- **Transport-Agnostic Actions** — `Action(...)` and `Action.Returning(...)` with flat `@Property` inputs, `WithFields(...)` entity field derivation, automatic type coercion & multi-error validation, unified `WithREST(...)` & `WithGraphQL(...)` traits (with automatic additive transport opt-in), `WithConnection(...)`, extensible traits (`createActionTrait` / `registerActionValidator`), schema metadata traits, and `DisabledAction`.
-- **Convention-Driven Resolvers** — `Resolver.For(Entity)` and `Resolver(...)` with automatic HTTP method, `/:id` path, and GraphQL query/mutation inference, plus static entity methods and global `db` access.
+- **Transport-Agnostic Actions** — `Action(() => Type, ...traits)` and void `Action(...traits)` with flat `@Property` inputs, `WithFields(...)` entity field derivation, automatic type coercion & multi-error validation, unified `WithREST(...)` & `WithGraphQL(...)` traits (with automatic additive transport opt-in), `WithConnection(...)`, extensible traits (`createActionTrait` / `registerActionValidator`), schema metadata traits, and `DisabledAction`.
+- **Convention-Driven Resolvers** — `Resolver(() => Entity, ...traits)` and `Resolver(...traits)` with automatic HTTP method, `/:id` path, and GraphQL query/mutation inference, plus static entity methods and global `db` access.
 - **Dual Transports** — Simultaneous Hono REST and GraphQL Yoga endpoints with per-action/resolver `WithTransports`, GraphQL mutation input wrapping (`inputStyle`, `liftPathArgs`, `emitSchemaFile`), `WithResponseHeaders`, and `WithCacheControl`.
 - **Guards, Errors & Relay** — Shared `WithGuards` across REST and GraphQL, structured `HttpError` subclasses (`BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, `ConflictError`, `UnprocessableEntityError`), and Relay `Node`, Global IDs, `WithConnection(...)` with bound `this.connectionFrom*` helpers, and lazy `totalCount`.
 
@@ -31,7 +31,7 @@ export class User extends Entity(WithTimestamps) {
   name!: string;
 }
 
-export class GetUserAction extends Action.Returning(() => User) {
+export class GetUserAction extends Action(() => User) {
   @Property(() => String)
   id!: string;
 
@@ -42,7 +42,7 @@ export class GetUserAction extends Action.Returning(() => User) {
   }
 }
 
-export class CreateUserAction extends Action.Returning(() => User, WithStatusCode(201)) {
+export class CreateUserAction extends Action(() => User, WithStatusCode(201)) {
   @Property(() => String)
   name!: string;
 
@@ -51,7 +51,7 @@ export class CreateUserAction extends Action.Returning(() => User, WithStatusCod
   }
 }
 
-export class UserResolver extends Resolver.For(User) {
+export class UserResolver extends Resolver(() => User) {
   getUser = GetUserAction; //       GET /user/:id  + GraphQL Query.getUser(id: String!)
   createUser = CreateUserAction; // POST /user     + GraphQL Mutation.createUser(input: CreateUserInput!)
 }

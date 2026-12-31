@@ -10,7 +10,7 @@ import {
   UpdateUserAction,
 } from './actions/index.js';
 
-export class UserResolver extends Resolver.For(User) {
+export class UserResolver extends Resolver(() => User) {
   listUsers = ListUsersAction;
   getUser = GetUserAction;
   createUser = CreateUserAction;

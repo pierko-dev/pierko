@@ -4,7 +4,7 @@ import { User } from '../../../entities/user.js';
 import { Address } from '../../../objects/address.js';
 import { users } from '../../../store/users.js';
 
-export class CreateUserAction extends Action.Returning(
+export class CreateUserAction extends Action(
   () => User,
   WithFields(User, { omit: ['joinedAt'] }),
   WithStatusCode(201),

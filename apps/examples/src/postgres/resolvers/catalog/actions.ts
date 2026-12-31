@@ -5,13 +5,13 @@ import { Category } from '../../entities/category.js';
 import { Product } from '../../entities/product.js';
 import { ProductSpec } from '../../objects/product-spec.js';
 
-export class ListProductsAction extends Action.Returning(() => [Product]) {
+export class ListProductsAction extends Action(() => [Product]) {
   handle() {
     return Product.find({ order: { createdAt: 'DESC' } });
   }
 }
 
-export class GetProductAction extends Action.Returning(() => Product) {
+export class GetProductAction extends Action(() => Product) {
   @Property(() => String)
   id!: string;
 
@@ -26,7 +26,7 @@ export class GetProductAction extends Action.Returning(() => Product) {
   }
 }
 
-export class CreateProductAction extends Action.Returning(() => Product, WithStatusCode(201)) {
+export class CreateProductAction extends Action(() => Product, WithStatusCode(201)) {
   @Property(() => String)
   sku!: string;
 
@@ -61,13 +61,13 @@ export class CreateProductAction extends Action.Returning(() => Product, WithSta
   }
 }
 
-export class ListCategoriesAction extends Action.Returning(() => [Category]) {
+export class ListCategoriesAction extends Action(() => [Category]) {
   handle() {
     return Category.find({ relations: { products: true }, order: { name: 'ASC' } });
   }
 }
 
-export class CreateCategoryAction extends Action.Returning(() => Category, WithStatusCode(201)) {
+export class CreateCategoryAction extends Action(() => Category, WithStatusCode(201)) {
   @Property(() => String)
   slug!: string;
 

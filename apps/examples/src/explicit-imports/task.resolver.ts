@@ -10,7 +10,7 @@ import {
 } from './task.actions.js';
 import { Task } from './task.entity.js';
 
-export class TaskResolver extends Resolver.For(Task) {
+export class TaskResolver extends Resolver(() => Task) {
   fetchTasks = FetchTasksAction;
   searchTasks = SearchTasksAction;
   fetchTask = FetchTaskAction;

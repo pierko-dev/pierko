@@ -3,7 +3,7 @@ import { Action, Property, WithDescription } from 'pierko';
 import { Article } from '../../objects/article.js';
 import { articles } from '../../store/articles.js';
 
-export class ListArticlesAction extends Action.Returning(
+export class ListArticlesAction extends Action(
   () => [Article],
   WithDescription('Lists articles, optionally filtered by published status.'),
 ) {

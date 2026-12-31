@@ -4,7 +4,7 @@ import { ID } from 'type-graphql';
 import { User } from '../../../entities/user.js';
 import { users } from '../../../store/users.js';
 
-export class GetUserAction extends Action.Returning(() => User) {
+export class GetUserAction extends Action(() => User) {
   @Property(() => ID)
   id!: string;
 

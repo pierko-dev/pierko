@@ -3,7 +3,7 @@ import { Action, Property, WithStatusCode } from 'pierko';
 import { Author } from '../../entities/author.js';
 import { Profile } from '../../entities/profile.js';
 
-export class ListAuthorsAction extends Action.Returning(() => [Author]) {
+export class ListAuthorsAction extends Action(() => [Author]) {
   handle() {
     return Author.find({
       relations: { profile: true, posts: true },
@@ -12,7 +12,7 @@ export class ListAuthorsAction extends Action.Returning(() => [Author]) {
   }
 }
 
-export class CreateAuthorAction extends Action.Returning(() => Author, WithStatusCode(201)) {
+export class CreateAuthorAction extends Action(() => Author, WithStatusCode(201)) {
   @Property(() => String)
   name!: string;
 

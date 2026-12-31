@@ -11,7 +11,7 @@ import {
   RestorePostAction,
 } from './actions.js';
 
-export class PostResolver extends Resolver.For(Post) {
+export class PostResolver extends Resolver(() => Post) {
   listPosts = ListPostsAction;
   listDeletedPosts = ListDeletedPostsAction;
   getPost = GetPostAction;

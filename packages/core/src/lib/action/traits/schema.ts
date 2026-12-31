@@ -14,7 +14,7 @@ declare module '../metadata.ts' {
 /**
  * Marks the action's return value as nullable in schema metadata and allows `handle()` to return `null`.
  */
-export const WithNullable = () => createActionTrait<{ readonly nullable: true }>({ nullable: true });
+export const WithNullable = () => createActionTrait<{ readonly nullable: true }, unknown, 'returning'>({ nullable: true });
 
 /**
  * Marks the action as deprecated with a human-readable reason (exposed in GraphQL/OpenAPI metadata).
@@ -40,7 +40,7 @@ export const WithDescription = (description: string) => createActionTrait({ desc
  * and automatically opts the action into the `'graphql'` transport.
  */
 export const WithDefaultValue = (defaultValue: unknown) =>
-  createActionTrait((current) => ({
+  createActionTrait<Record<never, never>, unknown, 'returning'>((current) => ({
     defaultValue,
     addedTransports: appendActionTransport(current, 'graphql'),
   }));
