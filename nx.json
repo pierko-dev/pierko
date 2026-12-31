@@ -52,14 +52,17 @@
     }
   ],
   "release": {
+    "projects": ["pierko"],
     "projectsRelationship": "independent",
+    "releaseTag": {
+      "pattern": "v{version}"
+    },
     "changelog": {
-      "projectChangelogs": {
-        "createRelease": "github"
-      }
+      "automaticFromRef": true,
+      "projectChangelogs": true
     },
     "version": {
-      "preVersionCommand": "yarn dlx nx run-many -t build"
+      "preVersionCommand": "yarn nx build pierko"
     }
   },
   "targetDefaults": {
