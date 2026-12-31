@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pierko-docs",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./build/client",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    {
+      "pattern": "pierko.dev",
+      "custom_domain": true
+    }
+  ]
+}
