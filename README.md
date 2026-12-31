@@ -6,10 +6,12 @@
 
 Pierko is a TypeScript-first Node.js backend framework built on **Hono**, **GraphQL Yoga**, **TypeGraphQL**, and **TypeORM**. Define entities, trait-composed actions, and resolvers once and expose them over both **REST** and **GraphQL**.
 
+Read the documentation at **[pierko.dev](https://pierko.dev)**.
+
 ## Monorepo Layout
 
 - [`packages/core`](./packages/core) - Core `pierko` package (entities, actions, traits, resolvers, REST & GraphQL routers, Relay pagination, database integration).
-- [`apps/docs`](./apps/docs) - Documentation site (React Router + Fumadocs).
+- [`apps/docs`](./apps/docs) - Documentation site (React Router + Fumadocs), deployed to [pierko.dev](https://pierko.dev).
 - [`apps/examples`](./apps/examples) - Standalone runnable examples covering zero-config discovery, explicit imports, REST/GraphQL transports, guards & errors, Relay pagination, SQLite, PostgreSQL, and MySQL.
 
 ## Examples

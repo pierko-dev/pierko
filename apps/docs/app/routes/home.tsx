@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import styled from '@emotion/styled';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 
-import { APP_DESCRIPTION, APP_NAME, DOCS_ROUTE } from '../consts';
+import { APP_DESCRIPTION, APP_NAME, DOCS_ROUTE, SITE_URL } from '../consts';
 import { baseLayoutProps } from '../layout-props';
 
 const Hero = styled.div`
@@ -87,6 +87,7 @@ export function meta() {
     { name: 'description', content: APP_DESCRIPTION },
     { property: 'og:title', content: APP_NAME },
     { property: 'og:description', content: APP_DESCRIPTION },
+    { property: 'og:url', content: SITE_URL },
   ];
 }
 

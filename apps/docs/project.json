@@ -15,6 +15,18 @@
         "cwd": "{projectRoot}"
       }
     },
+    "deploy": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "aws s3 sync {projectRoot}/build/client s3://${R2_BUCKET_NAME:-pierko} --delete --endpoint-url https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+      },
+      "configurations": {
+        "local": {
+          "envFile": ".env.deploy.local"
+        }
+      }
+    },
     "dev": {
       "executor": "nx:run-commands",
       "continuous": true,

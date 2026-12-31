@@ -3,6 +3,18 @@
   "version": "0.0.0",
   "description": "The lightweight Node.js framework that gets out of your way.",
   "license": "MIT",
+  "homepage": "https://pierko.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pierko-dev/pierko.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/pierko-dev/pierko/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
     "!**/*.tsbuildinfo"

@@ -4,6 +4,8 @@
 
 Pierko is a TypeScript-first Node.js backend framework built on **Hono**, **GraphQL Yoga**, **TypeGraphQL**, and **TypeORM**. Define your entities, trait-composed actions, and resolvers once and serve them over both **REST** and **GraphQL**.
 
+Full documentation is available at **[pierko.dev](https://pierko.dev)**.
+
 ## Highlights
 
 - **Composable Entities, Objects & Inputs** - `Entity(...traits)` with UUID primary keys, `WithTimestamps`, `WithSoftDelete`, `WithVersion`, `WithTotalCount`, `createEntityTrait`, `createSystemEntityTrait`, driver-aware SQL column types, `@Property` relations, `PierkoObject` response DTOs, and `PierkoInput` / `PierkoInput.from(...)` request types.

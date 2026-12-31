@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: 'Publish pierko to npm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 'Checkout'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: 'Verify tagged commit is on main'
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main. Refusing to publish."
+            exit 1
+          fi
+
+      - name: 'Enable Corepack'
+        run: corepack enable
+
+      - name: 'Setup Node'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+          cache: 'yarn'
+
+      - name: 'Verify version and determine dist-tag'
+        id: version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./packages/core/package.json').version")"
+
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag version (${TAG_VERSION}) does not match packages/core/package.json (${PKG_VERSION})."
+            exit 1
+          fi
+
+          if [[ "$TAG_VERSION" == *-* ]]; then
+            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 'Upgrade npm for Trusted Publishing (OIDC)'
+        run: npm install -g npm@latest
+
+      - name: 'Install dependencies'
+        run: yarn install --immutable
+
+      - name: 'Verify and build pierko'
+        run: yarn nx run-many -p pierko -t lint typecheck test build
+
+      - name: 'Publish to npm'
+        working-directory: packages/core
+        run: npm publish --provenance --access public --tag "${{ steps.version.outputs.dist_tag }}"
+
+      - name: 'Create GitHub Release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "GitHub Release ${GITHUB_REF_NAME} already exists, skipping."
+            exit 0
+          fi
+
+          FLAGS=(--generate-notes)
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "${FLAGS[@]}" --title "$GITHUB_REF_NAME"
