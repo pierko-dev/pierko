@@ -111,37 +111,6 @@ const buildDefaultsHeaders = (options: PierkoDefaultsOptions) => {
 };
 
 /**
- * Merges two `PierkoDefaultsOptions` layers (e.g. top-level `config.defaults` and `config.router.defaults`),
- * with `override` taking precedence over `base`.
- */
-export const mergePierkoDefaults = (base?: PierkoDefaultsOptions, override?: PierkoDefaultsOptions) => {
-  if (!base) {
-    return override;
-  }
-
-  if (!override) {
-    return base;
-  }
-
-  const mergedHeaders = { ...buildDefaultsHeaders(base), ...buildDefaultsHeaders(override) };
-  const mutationMethods =
-    base.conventions?.mutationMethods || override.conventions?.mutationMethods
-      ? { ...base.conventions?.mutationMethods, ...override.conventions?.mutationMethods }
-      : undefined;
-
-  return {
-    transports: override.transports ?? base.transports,
-    guards: base.guards || override.guards ? [...(base.guards ?? []), ...(override.guards ?? [])] : undefined,
-    responseHeaders: Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined,
-    statusCodes: base.statusCodes || override.statusCodes ? { ...base.statusCodes, ...override.statusCodes } : undefined,
-    conventions:
-      base.conventions || override.conventions
-        ? { ...base.conventions, ...override.conventions, mutationMethods }
-        : undefined,
-  } satisfies PierkoDefaultsOptions;
-};
-
-/**
  * Validates and resolves `PierkoDefaultsOptions` against framework defaults.
  */
 export const normalizePierkoDefaults = (

@@ -57,7 +57,6 @@ export type PierkoRouterOptions = {
   graphql?: PierkoGraphQlOptions | false;
   /** Explicit resolver classes or a directory path to auto-load resolvers from (default: `<entryDir>/resolvers` or `<cwd>/resolvers`). */
   resolvers?: Array<PierkoResolver> | string;
-  defaults?: PierkoDefaultsOptions;
 };
 
 const DEFAULT_REST_OPTIONS = {
@@ -130,7 +129,6 @@ const normalizeRouterOptions = (options: PierkoRouterOptions = {}) => {
     rest,
     graphql,
     resolvers: options.resolvers ?? resolveDefaultDir('resolvers'),
-    defaults: normalizePierkoDefaults(options.defaults),
   };
 };
 
@@ -150,8 +148,9 @@ const defaultRestErrorHandler: PierkoRestErrorHandler = (error, context) => {
   return context.json({ error: 'Internal Server Error' }, 500);
 };
 
-export const initializeRouter = async (options: PierkoRouterOptions = {}) => {
-  const { defaults, graphql, resolvers, rest } = normalizeRouterOptions(options);
+export const initializeRouter = async (options: PierkoRouterOptions = {}, defaults?: PierkoDefaultsOptions) => {
+  const { graphql, resolvers, rest } = normalizeRouterOptions(options);
+  const normalizedDefaults = normalizePierkoDefaults(defaults);
 
   const Resolvers = typeof resolvers === 'string' ? await loadResolvers(resolvers) : resolvers;
 
@@ -163,7 +162,7 @@ export const initializeRouter = async (options: PierkoRouterOptions = {}) => {
 
   const actionGroups = Resolvers.map((ResolverClass) => {
     const resolverInstance = resolverRegistry.get(ResolverClass.entityName);
-    const actions = discoverResolverActions(ResolverClass, resolverInstance, defaults);
+    const actions = discoverResolverActions(ResolverClass, resolverInstance, normalizedDefaults);
 
     if (rest.enabled) {
       const routes = createRestRoutes(actions);
